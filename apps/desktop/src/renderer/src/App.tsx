@@ -15,7 +15,7 @@ import type {
 } from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
-import { normalizeLyric, type LyricLine } from "./lrc";
+import { normalizeLyric, parseCredits, type LyricCredit, type LyricLine } from "./lrc";
 import { cacheAudioUrl } from "./media";
 import { applySkinVariables, lyricTheme } from "./skin";
 import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
@@ -38,6 +38,7 @@ import { DetailPage } from "./pages/DetailPage";
 import { PluginCenterPage } from "./pages/PluginCenterPage";
 import { AppearancePage } from "./pages/AppearancePage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { FreeListenPage } from "./pages/FreeListenPage";
 import { LocationDialog } from "./weather/LocationDialog";
 
 const QUALITY_KEY = "ft.quality";
@@ -912,6 +913,7 @@ export default function App() {
   const [lyricError, setLyricError] = useState<string | null>(null);
   const [lyricLines, setLyricLines] = useState<LyricLine[]>([]);
   const [lyricTrans, setLyricTrans] = useState<LyricLine[]>([]);
+  const [lyricCredits, setLyricCredits] = useState<LyricCredit[]>([]);
   const [switchingSource, setSwitchingSource] = useState(false);
 
   const toggleLyric = useCallback(() => {
@@ -1073,6 +1075,7 @@ export default function App() {
     if (!currentItem) {
       setLyricLines([]);
       setLyricTrans([]);
+      setLyricCredits([]);
       setLyricError(null);
       setLyricLoading(false);
       return;
@@ -1080,6 +1083,7 @@ export default function App() {
     if (currentItem.platform === "local") {
       setLyricLines([]);
       setLyricTrans([]);
+      setLyricCredits([]);
       setLyricError(null);
       setLyricLoading(false);
       return;
@@ -1089,6 +1093,7 @@ export default function App() {
     setLyricError(null);
     setLyricLines([]);
     setLyricTrans([]);
+    setLyricCredits([]);
     void (async () => {
       try {
         const res = unwrap(await window.freetune.plugins.lyric(currentItem.platform, currentItem));
@@ -1096,6 +1101,7 @@ export default function App() {
         const { lines, trans } = normalizeLyric(res?.rawLrc, res?.translation);
         setLyricLines(lines);
         setLyricTrans(trans);
+        setLyricCredits(parseCredits(res?.rawLrc));
       } catch (e) {
         if (!cancelled) setLyricError(errMessage(e));
       } finally {
@@ -1140,6 +1146,22 @@ export default function App() {
     [plugins]
   );
   const canMv = itemHasMv(currentItem);
+  const upcoming = useMemo(() => {
+    if (shuffle || currentIndex < 0 || queue.length <= 1) return [];
+    const out: MusicItem[] = [];
+    for (let i = 1; i < queue.length && out.length < 4; i += 1) {
+      const idx = currentIndex + i;
+      if (idx < queue.length) out.push(queue[idx]);
+      else if (repeat === "all") out.push(queue[idx % queue.length]);
+      else break;
+    }
+    return out;
+  }, [queue, currentIndex, shuffle, repeat]);
+  const jumpToItem = useCallback((it: MusicItem) => {
+    const list = queueRef.current;
+    const idx = list.findIndex((x) => x.id === it.id);
+    if (idx >= 0) void playAtRef.current(list, idx);
+  }, []);
   const openMvSafe = useCallback(
     (req: MvRequest) => {
       if (req.item && !itemHasMv(req.item)) return;
@@ -1205,6 +1227,8 @@ export default function App() {
               onOpenDetail={openDetail}
               onPlayList={playList}
             />
+          ) : view === "free" ? (
+            <FreeListenPage />
           ) : view === "search" ? (
             <SearchPage
               plugins={plugins}
@@ -1367,6 +1391,14 @@ export default function App() {
           lyricError={lyricError}
           lyricLines={lyricLines}
           lyricTrans={lyricTrans}
+          credits={lyricCredits}
+          upcoming={upcoming}
+          playlists={playlists.map((p) => ({ id: p.id, name: p.name }))}
+          hasWallpaper={Boolean(skin?.background.image)}
+          onAddToPlaylist={(playlistId) => {
+            if (currentItem) void addToPlaylist(playlistId, currentItem);
+          }}
+          onJumpTo={jumpToItem}
           switchingSource={switchingSource}
           onSwitchSource={switchSourceHandler}
           queueOpen={queueOpen}

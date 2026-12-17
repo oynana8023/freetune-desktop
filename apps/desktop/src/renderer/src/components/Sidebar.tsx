@@ -1,6 +1,6 @@
-import { Compass, Library, Palette, Plug, Search, Settings as SettingsIcon } from "lucide-react";
+import { Compass, Gift, Library, Palette, Plug, Search, Settings as SettingsIcon } from "lucide-react";
 
-export type View = "discover" | "search" | "library" | "plugins" | "appearance" | "settings";
+export type View = "discover" | "free" | "search" | "library" | "plugins" | "appearance" | "settings";
 
 interface Props {
   view: View;
@@ -8,35 +8,60 @@ interface Props {
   onNavigate: (v: View) => void;
 }
 
-const NAV: { id: View; label: string; Icon: typeof Compass }[] = [
+type NavItem = { id: View; label: string; Icon: typeof Compass };
+
+const NAV_BROWSE: NavItem[] = [
   { id: "discover", label: "发现", Icon: Compass },
+  { id: "free", label: "免费听", Icon: Gift },
   { id: "search", label: "搜索", Icon: Search },
-  { id: "library", label: "音乐库", Icon: Library },
-  { id: "plugins", label: "插件中心", Icon: Plug },
 ];
 
+const NAV_MINE: NavItem[] = [{ id: "library", label: "音乐库", Icon: Library }];
+
 export function Sidebar({ view, pluginCount, onNavigate }: Props) {
+  const item = ({ id, label, Icon }: NavItem) => (
+    <button
+      key={id}
+      type="button"
+      className={`side-item${view === id ? " active" : ""}`}
+      aria-current={view === id ? "page" : undefined}
+      onClick={() => onNavigate(id)}
+    >
+      <Icon size={18} strokeWidth={1.5} aria-hidden />
+      <span className="side-text">{label}</span>
+    </button>
+  );
+
   return (
     <aside className="sidebar" aria-label="主导航">
       <div className="brand" aria-label="FreeTune">
         FreeTune
       </div>
       <nav className="side-nav" aria-label="浏览">
-        {NAV.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={`side-item${view === id ? " active" : ""}`}
-            aria-current={view === id ? "page" : undefined}
-            onClick={() => onNavigate(id)}
-          >
-            <Icon size={18} strokeWidth={1.5} aria-hidden />
-            <span className="side-text">{label}</span>
-          </button>
-        ))}
+        <p className="side-group-label">浏览</p>
+        {NAV_BROWSE.map(item)}
+      </nav>
+      <nav className="side-nav side-group-gap" aria-label="我的">
+        <p className="side-group-label">我的</p>
+        {NAV_MINE.map(item)}
       </nav>
       <div className="side-spacer" />
-      <div className="side-bottom">
+      <nav className="side-bottom" aria-label="系统">
+        <p className="side-group-label">系统</p>
+        <button
+          type="button"
+          className={`side-item${view === "plugins" ? " active" : ""}`}
+          aria-current={view === "plugins" ? "page" : undefined}
+          onClick={() => onNavigate("plugins")}
+        >
+          <Plug size={18} strokeWidth={1.5} aria-hidden />
+          <span className="side-text">插件中心</span>
+          {pluginCount > 0 && (
+            <span className="side-badge num" aria-label={`${pluginCount} 个音源`}>
+              {pluginCount}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           className={`side-item${view === "appearance" ? " active" : ""}`}
@@ -55,7 +80,7 @@ export function Sidebar({ view, pluginCount, onNavigate }: Props) {
           <SettingsIcon size={18} strokeWidth={1.5} aria-hidden />
           <span className="side-text">设置</span>
         </button>
-      </div>
+      </nav>
       <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : "正在连接音源…"}</p>
     </aside>
   );

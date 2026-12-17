@@ -4,6 +4,7 @@ import {
   Clapperboard,
   Heart,
   ListMusic,
+  ListPlus,
   Maximize2,
   MessageCircle,
   Minimize2,
@@ -19,10 +20,11 @@ import {
   Volume2,
 } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
-import { alignTranslations, type LyricLine } from "../lrc";
+import { alignTranslations, type LyricCredit, type LyricLine } from "../lrc";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
 import { SeekBar } from "./SeekBar";
+import { StageRail } from "./StageRail";
 
 export type RepeatMode = "off" | "all" | "one";
 export type QualityTier = "standard" | "high" | "super";
@@ -34,7 +36,7 @@ export const QUALITY_LABEL: Record<QualityTier, string> = {
 };
 const QUALITY_OPTIONS: QualityTier[] = ["standard", "high", "super"];
 
-const IMM_SIZES = ["32px", "40px", "48px"];
+const IMM_SIZES = ["36px", "40px", "44px"];
 
 interface Props {
   item: MusicItem | null;
@@ -52,6 +54,10 @@ interface Props {
   lyricError: string | null;
   lyricLines: LyricLine[];
   lyricTrans: LyricLine[];
+  credits?: LyricCredit[];
+  upcoming?: MusicItem[];
+  playlists?: { id: string; name: string }[];
+  hasWallpaper?: boolean;
   switchingSource?: boolean;
   queueOpen: boolean;
   desktopLyricsOpen: boolean;
@@ -71,9 +77,11 @@ interface Props {
   onToggleComments: () => void;
   onToggleDesktopLyrics: () => void;
   onSwitchSource?: () => void;
+  onAddToPlaylist?: (playlistId: string) => void;
+  onJumpTo?: (item: MusicItem) => void;
 }
 
-/** L2 全窗播放舞台：左 38.2% 封面卡 + 右 61.8% 歌词列；可切 L2.5 沉浸歌词 */
+/** L2 全窗播放舞台：左封面信息 / 中大字歌词 / 右「唱片内页」；可切 L2.5 沉浸歌词 */
 export function NowPlaying(props: Props) {
   const {
     item,
@@ -91,6 +99,10 @@ export function NowPlaying(props: Props) {
     lyricError,
     lyricLines,
     lyricTrans,
+    credits = [],
+    upcoming = [],
+    playlists = [],
+    hasWallpaper = false,
     switchingSource = false,
     queueOpen,
     desktopLyricsOpen,
@@ -110,25 +122,34 @@ export function NowPlaying(props: Props) {
     onToggleComments,
     onToggleDesktopLyrics,
     onSwitchSource,
+    onAddToPlaylist,
+    onJumpTo,
   } = props;
 
   const [immersive, setImmersive] = useState(false);
   const [immSize, setImmSize] = useState(1);
   const [showTrans, setShowTrans] = useState(true);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
   const qualityRef = useRef<HTMLDivElement | null>(null);
+  const playlistRef = useRef<HTMLDivElement | null>(null);
   const qualityOpenRef = useRef(qualityOpen);
   qualityOpenRef.current = qualityOpen;
+  const playlistOpenRef = useRef(playlistOpen);
+  playlistOpenRef.current = playlistOpen;
   useEffect(() => {
-    if (!qualityOpen) return;
+    if (!qualityOpen && !playlistOpen) return;
     const onDown = (e: globalThis.MouseEvent) => {
-      if (!qualityRef.current?.contains(e.target as Node)) setQualityOpen(false);
+      const target = e.target as Node;
+      if (qualityOpen && !qualityRef.current?.contains(target)) setQualityOpen(false);
+      if (playlistOpen && !playlistRef.current?.contains(target)) setPlaylistOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [qualityOpen]);
+  }, [qualityOpen, playlistOpen]);
   useEffect(() => {
     setQualityOpen(false);
+    setPlaylistOpen(false);
   }, [item?.id, immersive]);
   const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
   const immersiveRef = useRef(immersive);
@@ -170,6 +191,10 @@ export function NowPlaying(props: Props) {
         setQualityOpen(false);
         return;
       }
+      if (playlistOpenRef.current) {
+        setPlaylistOpen(false);
+        return;
+      }
       if (immersiveRef.current) setImmersive(false);
       else if (!queueOpenRef.current && !commentsOpenRef.current) onClose();
     };
@@ -195,6 +220,13 @@ export function NowPlaying(props: Props) {
   };
 
   const repeatLabel = repeat === "off" ? "循环：关" : repeat === "all" ? "循环：列表" : "循环：单曲";
+  const qualityLabel = item && item.platform !== "local" ? QUALITY_LABEL[quality ?? "high"] : undefined;
+  const metaLine = item ? [item.album, sourceName, qualityLabel].filter(Boolean).join(" · ") : "";
+  const creditLine = credits
+    .filter((c) => c.role === "作词" || c.role === "作曲" || c.role === "编曲" || c.role === "词曲")
+    .slice(0, 4)
+    .map((c) => `${c.role} ${c.name}`)
+    .join(" · ");
 
   let lyricBody;
   if (lyricLoading) {
@@ -262,11 +294,14 @@ export function NowPlaying(props: Props) {
 
   return (
     <section
-      className={`stage${immersive ? " is-immersive" : ""}`}
+      className={`stage${immersive ? " is-immersive" : ""}${hasWallpaper ? " has-wallpaper" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label="播放舞台"
     >
+      {!hasWallpaper && item?.artwork && (
+        <div className="stage-wash" aria-hidden style={{ backgroundImage: `url("${coverSrc(item.artwork)}")` }} />
+      )}
       <header className="stage-head">
         <span className="stage-kicker">正在播放</span>
         <div className="stage-head-actions">
@@ -372,24 +407,75 @@ export function NowPlaying(props: Props) {
             </div>
             <h1 className="stage-title">{item.title}</h1>
             <p className="stage-artist">{item.artist}</p>
-            <div className="stage-meta-row">
-              <span className="stage-album">{item.album ?? ""}</span>
+            {metaLine && <p className="stage-metaline">{metaLine}</p>}
+            <div className="stage-actions">
               <button
                 type="button"
-                className={`icon-btn icon-fav${favorite ? " is-on" : ""}`}
+                className={`btn-quiet stage-act${favorite ? " is-on" : ""}`}
                 onClick={onToggleFavorite}
                 aria-label={favorite ? "取消收藏" : "收藏"}
                 aria-pressed={favorite}
               >
-                <Heart size={18} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
+                <Heart size={16} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} aria-hidden />
+                {favorite ? "已收藏" : "收藏"}
               </button>
+              {item.platform !== "local" && onAddToPlaylist && (
+                <div className="stage-playlist" ref={playlistRef}>
+                  <button
+                    type="button"
+                    className={`btn-quiet stage-act${playlistOpen ? " is-on" : ""}`}
+                    onClick={() => setPlaylistOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={playlistOpen}
+                    aria-label="加入歌单"
+                  >
+                    <ListPlus size={16} strokeWidth={1.5} aria-hidden />
+                    加入歌单
+                  </button>
+                  {playlistOpen && (
+                    <div className="stage-quality-menu stage-playlist-menu" role="menu" aria-label="选择歌单">
+                      {playlists.length > 0 ? (
+                        playlists.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="menuitem"
+                            className="stage-quality-opt"
+                            onClick={() => {
+                              setPlaylistOpen(false);
+                              onAddToPlaylist(p.id);
+                            }}
+                          >
+                            {p.name}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="stage-menu-empty">还没有歌单</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </section>
         )}
 
         <section className="stage-right" aria-label="歌词">
+          {creditLine && <p className="stage-credit-line">{creditLine}</p>}
           {lyricBody}
         </section>
+
+        {item && (
+          <StageRail
+            item={item}
+            sourceName={sourceName}
+            qualityLabel={qualityLabel}
+            credits={credits}
+            upcoming={upcoming}
+            shuffle={shuffle}
+            onJump={onJumpTo}
+          />
+        )}
       </div>
 
       <footer className="stage-controls">
@@ -399,16 +485,22 @@ export function NowPlaying(props: Props) {
           <span className="stage-time num">{fmtTime(total)}</span>
         </div>
         <div className="stage-ctrl-row">
+          <div className="stage-ctrl-left">
+            <label className="stage-volume">
+              <Volume2 size={16} strokeWidth={1.5} aria-hidden />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={(e) => onVolume(Number(e.target.value))}
+                aria-label="音量"
+              />
+            </label>
+          </div>
+
           <div className="stage-ctrl-group">
-            <button
-              type="button"
-              className={`icon-btn${shuffle ? " is-on" : ""}`}
-              onClick={onToggleShuffle}
-              aria-label="随机播放"
-              aria-pressed={shuffle}
-            >
-              <Shuffle size={18} strokeWidth={1.5} />
-            </button>
             <button type="button" className="icon-btn" onClick={onPrev} disabled={!item} aria-label="上一首">
               <SkipBack size={18} strokeWidth={1.5} />
             </button>
@@ -428,6 +520,18 @@ export function NowPlaying(props: Props) {
             <button type="button" className="icon-btn" onClick={onNext} disabled={!item} aria-label="下一首">
               <SkipForward size={18} strokeWidth={1.5} />
             </button>
+          </div>
+
+          <div className="stage-ctrl-side">
+            <button
+              type="button"
+              className={`icon-btn${shuffle ? " is-on" : ""}`}
+              onClick={onToggleShuffle}
+              aria-label="随机播放"
+              aria-pressed={shuffle}
+            >
+              <Shuffle size={18} strokeWidth={1.5} />
+            </button>
             <button
               type="button"
               className={`icon-btn${repeat !== "off" ? " is-on" : ""}`}
@@ -437,21 +541,6 @@ export function NowPlaying(props: Props) {
             >
               {repeat === "one" ? <Repeat1 size={18} strokeWidth={1.5} /> : <Repeat size={18} strokeWidth={1.5} />}
             </button>
-          </div>
-
-          <div className="stage-ctrl-side">
-            <label className="stage-volume">
-              <Volume2 size={16} strokeWidth={1.5} aria-hidden />
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={volume}
-                onChange={(e) => onVolume(Number(e.target.value))}
-                aria-label="音量"
-              />
-            </label>
             {item && item.platform !== "local" && onPickQuality ? (
               <div className="stage-quality" ref={qualityRef}>
                 <button
