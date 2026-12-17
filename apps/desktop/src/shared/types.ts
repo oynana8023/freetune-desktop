@@ -85,3 +85,8 @@ export interface MediaSource {
 export interface LyricResult {
   rawLrc?: string;
 }
+
+export interface LibraryData {
+  favorites: MusicItem[];
+  history: MusicItem[];
+}

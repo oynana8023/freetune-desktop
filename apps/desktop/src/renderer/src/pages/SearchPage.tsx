@@ -10,10 +10,12 @@ interface Props {
   plugins: PluginMeta[];
   initialQuery: string;
   activeItemId?: string;
+  favoriteKeys: Set<string>;
   onPlay: (item: MusicItem, list: MusicItem[]) => void;
+  onToggleFavorite: (item: MusicItem) => void;
 }
 
-export function SearchPage({ plugins, initialQuery, activeItemId, onPlay }: Props) {
+export function SearchPage({ plugins, initialQuery, activeItemId, favoriteKeys, onPlay, onToggleFavorite }: Props) {
   const searchPlugins = useMemo(() => plugins.filter((p) => p.capabilities.includes("search")), [plugins]);
   const [platform, setPlatform] = useState("");
   const [q, setQ] = useState(initialQuery);
@@ -141,7 +143,9 @@ export function SearchPage({ plugins, initialQuery, activeItemId, onPlay }: Prop
                 item={item}
                 index={i}
                 active={item.id === activeItemId}
+                favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
                 onPlay={() => onPlay(item, results)}
+                onToggleFavorite={() => onToggleFavorite(item)}
               />
             ))}
           </div>

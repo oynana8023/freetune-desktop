@@ -1,12 +1,18 @@
-import { Compass, Search } from "lucide-react";
+import { Compass, Library, Search } from "lucide-react";
 
-export type View = "discover" | "search";
+export type View = "discover" | "search" | "library";
 
 interface Props {
   view: View;
   pluginCount: number;
   onNavigate: (v: View) => void;
 }
+
+const NAV: { id: View; label: string; Icon: typeof Compass }[] = [
+  { id: "discover", label: "发现", Icon: Compass },
+  { id: "search", label: "搜索", Icon: Search },
+  { id: "library", label: "音乐库", Icon: Library },
+];
 
 export function Sidebar({ view, pluginCount, onNavigate }: Props) {
   return (
@@ -15,24 +21,18 @@ export function Sidebar({ view, pluginCount, onNavigate }: Props) {
         FreeTune
       </div>
       <nav className="side-nav" aria-label="浏览">
-        <button
-          type="button"
-          className={`side-item${view === "discover" ? " active" : ""}`}
-          aria-current={view === "discover" ? "page" : undefined}
-          onClick={() => onNavigate("discover")}
-        >
-          <Compass size={18} strokeWidth={1.5} aria-hidden />
-          <span className="side-text">发现</span>
-        </button>
-        <button
-          type="button"
-          className={`side-item${view === "search" ? " active" : ""}`}
-          aria-current={view === "search" ? "page" : undefined}
-          onClick={() => onNavigate("search")}
-        >
-          <Search size={18} strokeWidth={1.5} aria-hidden />
-          <span className="side-text">搜索</span>
-        </button>
+        {NAV.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={`side-item${view === id ? " active" : ""}`}
+            aria-current={view === id ? "page" : undefined}
+            onClick={() => onNavigate(id)}
+          >
+            <Icon size={18} strokeWidth={1.5} aria-hidden />
+            <span className="side-text">{label}</span>
+          </button>
+        ))}
       </nav>
       <div className="side-spacer" />
       <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : "正在连接音源…"}</p>

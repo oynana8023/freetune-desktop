@@ -1,4 +1,4 @@
-import { Music2, Play } from "lucide-react";
+import { Heart, Music2, Play } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 
@@ -6,10 +6,12 @@ interface Props {
   item: MusicItem;
   index?: number;
   active?: boolean;
+  favorite?: boolean;
   onPlay: () => void;
+  onToggleFavorite?: () => void;
 }
 
-export function SongRow({ item, index, active = false, onPlay }: Props) {
+export function SongRow({ item, index, active = false, favorite = false, onPlay, onToggleFavorite }: Props) {
   return (
     <div
       className={`song-row${active ? " is-active" : ""}`}
@@ -39,6 +41,23 @@ export function SongRow({ item, index, active = false, onPlay }: Props) {
         <span className="song-artist">{item.artist}</span>
       </span>
       <span className="song-album">{item.album ?? ""}</span>
+      <span className="song-fav">
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className={`icon-btn icon-fav song-fav-btn${favorite ? " is-on" : ""}`}
+            aria-label={favorite ? `取消收藏 ${item.title}` : `收藏 ${item.title}`}
+            aria-pressed={favorite}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite();
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Heart size={15} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
+          </button>
+        )}
+      </span>
       <span className="song-dur num">{fmtTime(item.duration)}</span>
     </div>
   );

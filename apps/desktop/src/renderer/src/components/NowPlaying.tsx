@@ -1,0 +1,344 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import {
+  ChevronDown,
+  Heart,
+  ListMusic,
+  Maximize2,
+  Minimize2,
+  Music2,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+} from "lucide-react";
+import type { MusicItem } from "../../../shared/types";
+import type { LyricLine } from "../lrc";
+import { fmtTime } from "../format";
+import { SeekBar } from "./SeekBar";
+
+export type RepeatMode = "off" | "all" | "one";
+
+const IMM_SIZES = ["32px", "40px", "48px"];
+
+interface Props {
+  item: MusicItem | null;
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  favorite: boolean;
+  sourceName: string;
+  lyricLoading: boolean;
+  lyricError: string | null;
+  lyricLines: LyricLine[];
+  queueOpen: boolean;
+  onClose: () => void;
+  onToggle: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSeek: (sec: number) => void;
+  onVolume: (v: number) => void;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => void;
+  onToggleFavorite: () => void;
+  onToggleQueue: () => void;
+}
+
+/** L2 全窗播放舞台：左 38.2% 封面卡 + 右 61.8% 歌词列；可切 L2.5 沉浸歌词 */
+export function NowPlaying(props: Props) {
+  const {
+    item,
+    playing,
+    currentTime,
+    duration,
+    volume,
+    shuffle,
+    repeat,
+    favorite,
+    sourceName,
+    lyricLoading,
+    lyricError,
+    lyricLines,
+    queueOpen,
+    onClose,
+    onToggle,
+    onPrev,
+    onNext,
+    onSeek,
+    onVolume,
+    onToggleShuffle,
+    onCycleRepeat,
+    onToggleFavorite,
+    onToggleQueue,
+  } = props;
+
+  const [immersive, setImmersive] = useState(false);
+  const [immSize, setImmSize] = useState(1);
+  const immersiveRef = useRef(immersive);
+  immersiveRef.current = immersive;
+  const queueOpenRef = useRef(queueOpen);
+  queueOpenRef.current = queueOpen;
+
+  const total = duration > 0 ? duration : (item?.duration ?? 0);
+
+  const activeIndex = useMemo(() => {
+    let idx = -1;
+    for (let i = 0; i < lyricLines.length; i += 1) {
+      if (lyricLines[i].time <= currentTime + 0.2) idx = i;
+      else break;
+    }
+    return idx;
+  }, [lyricLines, currentTime]);
+
+  const activeProgress = useMemo(() => {
+    if (activeIndex < 0) return 0;
+    const line = lyricLines[activeIndex];
+    const next = lyricLines[activeIndex + 1]?.time ?? (total > 0 ? total : line.time + 6);
+    const span = next - line.time;
+    if (span <= 0) return 1;
+    return Math.min(1, Math.max(0, (currentTime - line.time) / span));
+  }, [activeIndex, lyricLines, currentTime, total]);
+
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    activeLineRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [activeIndex, immersive, lyricLines]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (immersiveRef.current) setImmersive(false);
+      else if (!queueOpenRef.current) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const coverRef = useRef<HTMLDivElement | null>(null);
+  const onCoverMove = (e: MouseEvent<HTMLDivElement>) => {
+    const el = coverRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    el.style.setProperty("--rx", `${(-y * 6).toFixed(2)}deg`);
+    el.style.setProperty("--ry", `${(x * 6).toFixed(2)}deg`);
+  };
+  const onCoverLeave = () => {
+    const el = coverRef.current;
+    if (!el) return;
+    el.style.setProperty("--rx", "0deg");
+    el.style.setProperty("--ry", "0deg");
+  };
+
+  const repeatLabel = repeat === "off" ? "循环：关" : repeat === "all" ? "循环：列表" : "循环：单曲";
+
+  let lyricBody;
+  if (lyricLoading) {
+    lyricBody = <p className="stage-lyric-state">正在加载歌词…</p>;
+  } else if (lyricError) {
+    lyricBody = <p className="stage-lyric-state">{lyricError}</p>;
+  } else if (!lyricLines.length) {
+    lyricBody = <p className="stage-lyric-state">{item ? "这首歌没有歌词，先听一会儿。" : "还没有在播放的歌。"}</p>;
+  } else {
+    lyricBody = (
+      <div
+        className="stage-lyrics"
+        style={immersive ? ({ "--imm-size": IMM_SIZES[immSize] } as CSSProperties) : undefined}
+      >
+        {lyricLines.map((line, i) => {
+          const current = i === activeIndex;
+          return (
+            <button
+              key={`${line.time}-${i}`}
+              type="button"
+              ref={current ? activeLineRef : undefined}
+              className={`stage-line${current ? " is-current" : ""}`}
+              style={current ? ({ "--p": activeProgress } as CSSProperties) : undefined}
+              onClick={() => onSeek(line.time)}
+            >
+              <span className="stage-line-text">{line.text}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <section
+      className={`stage${immersive ? " is-immersive" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="播放舞台"
+    >
+      <header className="stage-head">
+        <span className="stage-kicker">正在播放</span>
+        <div className="stage-head-actions">
+          {immersive ? (
+            <>
+              <button
+                type="button"
+                className="btn-quiet stage-imm-btn"
+                onClick={() => setImmSize((i) => Math.max(0, i - 1))}
+                disabled={immSize === 0}
+                aria-label="缩小歌词字号"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                className="btn-quiet stage-imm-btn"
+                onClick={() => setImmSize((i) => Math.min(IMM_SIZES.length - 1, i + 1))}
+                disabled={immSize === IMM_SIZES.length - 1}
+                aria-label="放大歌词字号"
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setImmersive(false)}
+                aria-label="退出沉浸歌词"
+              >
+                <Minimize2 size={16} strokeWidth={1.5} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn-quiet stage-imm-btn"
+              onClick={() => setImmersive(true)}
+              aria-label="沉浸歌词"
+            >
+              <Maximize2 size={14} strokeWidth={1.5} aria-hidden />
+              沉浸歌词
+            </button>
+          )}
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="收起播放舞台">
+            <ChevronDown size={18} strokeWidth={1.5} />
+          </button>
+        </div>
+      </header>
+
+      <div className="stage-body">
+        {item && (
+          <section className="stage-left" aria-label="歌曲信息">
+            <div
+              className="stage-cover"
+              ref={coverRef}
+              onMouseMove={onCoverMove}
+              onMouseLeave={onCoverLeave}
+            >
+              {item.artwork ? (
+                <img src={item.artwork} alt={`${item.title} 封面`} draggable={false} />
+              ) : (
+                <Music2 size={56} strokeWidth={1.2} />
+              )}
+            </div>
+            <h1 className="stage-title">{item.title}</h1>
+            <p className="stage-artist">{item.artist}</p>
+            <div className="stage-meta-row">
+              <span className="stage-album">{item.album ?? ""}</span>
+              <button
+                type="button"
+                className={`icon-btn icon-fav${favorite ? " is-on" : ""}`}
+                onClick={onToggleFavorite}
+                aria-label={favorite ? "取消收藏" : "收藏"}
+                aria-pressed={favorite}
+              >
+                <Heart size={18} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
+              </button>
+            </div>
+          </section>
+        )}
+
+        <section className="stage-right" aria-label="歌词">
+          {lyricBody}
+        </section>
+      </div>
+
+      <footer className="stage-controls">
+        <div className="stage-progress-row">
+          <span className="stage-time num">{fmtTime(currentTime)}</span>
+          <SeekBar currentTime={currentTime} duration={total} onSeek={onSeek} label="舞台播放进度" disabled={!item} />
+          <span className="stage-time num">{fmtTime(total)}</span>
+        </div>
+        <div className="stage-ctrl-row">
+          <div className="stage-ctrl-group">
+            <button
+              type="button"
+              className={`icon-btn${shuffle ? " is-on" : ""}`}
+              onClick={onToggleShuffle}
+              aria-label="随机播放"
+              aria-pressed={shuffle}
+            >
+              <Shuffle size={18} strokeWidth={1.5} />
+            </button>
+            <button type="button" className="icon-btn" onClick={onPrev} disabled={!item} aria-label="上一首">
+              <SkipBack size={18} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className="play-btn play-btn-lg"
+              onClick={onToggle}
+              disabled={!item}
+              aria-label={playing ? "暂停" : "播放"}
+            >
+              {playing ? (
+                <Pause size={20} strokeWidth={1.5} fill="currentColor" />
+              ) : (
+                <Play size={20} strokeWidth={1.5} fill="currentColor" />
+              )}
+            </button>
+            <button type="button" className="icon-btn" onClick={onNext} disabled={!item} aria-label="下一首">
+              <SkipForward size={18} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className={`icon-btn${repeat !== "off" ? " is-on" : ""}`}
+              onClick={onCycleRepeat}
+              aria-label={repeatLabel}
+              aria-pressed={repeat !== "off"}
+            >
+              {repeat === "one" ? <Repeat1 size={18} strokeWidth={1.5} /> : <Repeat size={18} strokeWidth={1.5} />}
+            </button>
+          </div>
+
+          <div className="stage-ctrl-side">
+            <label className="stage-volume">
+              <Volume2 size={16} strokeWidth={1.5} aria-hidden />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={(e) => onVolume(Number(e.target.value))}
+                aria-label="音量"
+              />
+            </label>
+            <span className="stage-source">
+              {sourceName ? `${sourceName} · 高品质` : "高品质"}
+            </span>
+            <button
+              type="button"
+              className={`icon-btn${queueOpen ? " is-on" : ""}`}
+              onClick={onToggleQueue}
+              aria-label="播放队列"
+              aria-pressed={queueOpen}
+            >
+              <ListMusic size={18} strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      </footer>
+    </section>
+  );
+}

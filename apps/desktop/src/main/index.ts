@@ -6,7 +6,8 @@ import { getSettings, patchSettings } from "./settings";
 import { fetchWeather, geocodeCity, resolveLocationByIp } from "./weather";
 import { PluginManager } from "./pluginManager";
 import { preparePlugins } from "./plugins";
-import type { City, PluginMeta, RpcResult, Settings } from "../shared/types";
+import { addHistory, clearHistory, getLibrary, toggleFavorite } from "./library";
+import type { City, MusicItem, PluginMeta, RpcResult, Settings } from "../shared/types";
 
 let mainWindow: BrowserWindow | null = null;
 const pluginManager = new PluginManager();
@@ -81,6 +82,10 @@ function registerIpc(): void {
   safeHandle("ft:plugins:lyric", (platform: string, item: unknown) =>
     pluginManager.call(platform, "getLyric", [item])
   );
+  safeHandle("ft:library:get", () => getLibrary());
+  safeHandle("ft:library:toggle-favorite", (item: MusicItem) => toggleFavorite(item));
+  safeHandle("ft:library:add-history", (item: MusicItem) => addHistory(item));
+  safeHandle("ft:library:clear-history", () => clearHistory());
 }
 
 app.setName("FreeTune");

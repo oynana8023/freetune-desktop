@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { City, MusicItem, PluginMeta, Settings, WeatherNow } from "../../shared/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { City, LibraryData, MusicItem, PluginMeta, Settings, WeatherNow } from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
 import { parseLrc, type LyricLine } from "./lrc";
 import { Sidebar, type View } from "./components/Sidebar";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { LyricDrawer } from "./components/LyricDrawer";
+import { QueueDrawer } from "./components/QueueDrawer";
+import { NowPlaying, type RepeatMode } from "./components/NowPlaying";
 import { Toasts, type ToastItem } from "./components/Toasts";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { SearchPage } from "./pages/SearchPage";
+import { LibraryPage } from "./pages/LibraryPage";
 import { LocationDialog } from "./weather/LocationDialog";
 
 export default function App() {
@@ -36,6 +39,35 @@ export default function App() {
     }
   }, []);
 
+  // ---- 音乐库 ----
+  const [favorites, setFavorites] = useState<MusicItem[]>([]);
+  const [history, setHistory] = useState<MusicItem[]>([]);
+  const favoriteKeys = useMemo(() => new Set(favorites.map((f) => `${f.platform}:${f.id}`)), [favorites]);
+
+  const applyLibrary = useCallback((lib: LibraryData) => {
+    setFavorites(lib.favorites);
+    setHistory(lib.history);
+  }, []);
+
+  const toggleFavorite = useCallback(
+    async (item: MusicItem) => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.toggleFavorite(item)));
+      } catch (e) {
+        toast(`收藏失败：${errMessage(e)}`);
+      }
+    },
+    [applyLibrary, toast]
+  );
+
+  const clearHistory = useCallback(async () => {
+    try {
+      applyLibrary(unwrap(await window.freetune.library.clearHistory()));
+    } catch (e) {
+      toast(`清空记录失败：${errMessage(e)}`);
+    }
+  }, [applyLibrary, toast]);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -52,6 +84,12 @@ export default function App() {
         if (!cancelled) toast(`读取设置失败：${errMessage(e)}`);
       }
       try {
+        const lib = unwrap(await window.freetune.library.get());
+        if (!cancelled) applyLibrary(lib);
+      } catch (e) {
+        if (!cancelled) toast(`读取音乐库失败：${errMessage(e)}`);
+      }
+      try {
         const list = unwrap(await window.freetune.plugins.bootstrap());
         if (!cancelled) setPlugins(list);
       } catch (e) {
@@ -64,7 +102,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [loadWeather, toast]);
+  }, [applyLibrary, loadWeather, toast]);
 
   const allowLocation = useCallback(async () => {
     setConsentOpen(false);
@@ -111,13 +149,22 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatMode>("off");
+  const [volume, setVolume] = useState(1);
   const currentItem = currentIndex >= 0 ? (queue[currentIndex] ?? null) : null;
 
   const queueRef = useRef<MusicItem[]>([]);
   const indexRef = useRef(-1);
   const playTokenRef = useRef(0);
+  const shuffleRef = useRef(shuffle);
+  const repeatRef = useRef(repeat);
+  const volumeRef = useRef(volume);
   queueRef.current = queue;
   indexRef.current = currentIndex;
+  shuffleRef.current = shuffle;
+  repeatRef.current = repeat;
+  volumeRef.current = volume;
 
   const playAt = useCallback(
     async (list: MusicItem[], idx: number) => {
@@ -136,6 +183,13 @@ export default function App() {
         if (!src?.url) throw new Error("没有拿到可播放的地址");
         audio.src = src.url;
         await audio.play();
+        if (token !== playTokenRef.current) return;
+        void window.freetune.library
+          .addHistory(item)
+          .then((r) => {
+            if (r.ok) applyLibrary(r.data);
+          })
+          .catch(() => {});
       } catch (e) {
         if (token !== playTokenRef.current) return;
         setPlaying(false);
@@ -148,7 +202,7 @@ export default function App() {
         }
       }
     },
-    [toast]
+    [applyLibrary, toast]
   );
 
   const playAtRef = useRef(playAt);
@@ -157,6 +211,7 @@ export default function App() {
   useEffect(() => {
     const audio = new Audio();
     audio.preload = "auto";
+    audio.volume = volumeRef.current;
     audioRef.current = audio;
     const onTime = () => setCurrentTime(audio.currentTime);
     const onMeta = () => {
@@ -165,9 +220,33 @@ export default function App() {
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     const onEnded = () => {
-      const next = indexRef.current + 1;
-      if (next < queueRef.current.length) void playAtRef.current(queueRef.current, next);
-      else setPlaying(false);
+      const list = queueRef.current;
+      const cur = indexRef.current;
+      if (!list.length) {
+        setPlaying(false);
+        return;
+      }
+      if (repeatRef.current === "one") {
+        audio.currentTime = 0;
+        void audio.play().catch(() => setPlaying(false));
+        return;
+      }
+      let next: number;
+      if (shuffleRef.current && list.length > 1) {
+        do {
+          next = Math.floor(Math.random() * list.length);
+        } while (next === cur);
+      } else {
+        next = cur + 1;
+      }
+      if (next >= list.length) {
+        if (repeatRef.current === "all") next = 0;
+        else {
+          setPlaying(false);
+          return;
+        }
+      }
+      void playAtRef.current(list, next);
     };
     const onError = () => {
       if (audio.src) {
@@ -197,6 +276,10 @@ export default function App() {
     };
   }, [toast]);
 
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = Math.min(1, Math.max(0, volume));
+  }, [volume]);
+
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !audio.src) return;
@@ -210,11 +293,22 @@ export default function App() {
       if (!list.length) return;
       const len = list.length;
       const cur = indexRef.current >= 0 ? indexRef.current : 0;
-      const next = (((cur + dir) % len) + len) % len;
+      let next: number;
+      if (shuffleRef.current && len > 1) {
+        do {
+          next = Math.floor(Math.random() * len);
+        } while (next === cur);
+      } else {
+        next = (((cur + dir) % len) + len) % len;
+      }
       void playAt(list, next);
     },
     [playAt]
   );
+
+  const cycleRepeat = useCallback(() => {
+    setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off"));
+  }, []);
 
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
@@ -222,11 +316,34 @@ export default function App() {
     setCurrentTime(sec);
   }, []);
 
-  // ---- 歌词 ----
+  // ---- 歌词与抽屉 ----
   const [lyricOpen, setLyricOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [stageOpen, setStageOpen] = useState(false);
   const [lyricLoading, setLyricLoading] = useState(false);
   const [lyricError, setLyricError] = useState<string | null>(null);
   const [lyricLines, setLyricLines] = useState<LyricLine[]>([]);
+
+  const toggleLyric = useCallback(() => {
+    setLyricOpen((v) => !v);
+    setQueueOpen(false);
+  }, []);
+
+  const toggleQueue = useCallback(() => {
+    setQueueOpen((v) => !v);
+    setLyricOpen(false);
+  }, []);
+
+  const openStage = useCallback(() => {
+    setLyricOpen(false);
+    setQueueOpen(false);
+    setStageOpen(true);
+  }, []);
+
+  const closeStage = useCallback(() => {
+    setStageOpen(false);
+    setQueueOpen(false);
+  }, []);
 
   useEffect(() => {
     if (!currentItem) {
@@ -253,6 +370,13 @@ export default function App() {
     };
   }, [currentItem]);
 
+  const currentSourceName = useMemo(() => {
+    if (!currentItem) return "";
+    return plugins.find((p) => p.platform === currentItem.platform)?.name ?? currentItem.platform;
+  }, [plugins, currentItem]);
+
+  const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
+
   return (
     <div className="app">
       <div className="workspace">
@@ -269,15 +393,30 @@ export default function App() {
                 setView("search");
               }}
             />
-          ) : (
+          ) : view === "search" ? (
             <SearchPage
               plugins={plugins}
               initialQuery={searchSeed}
               activeItemId={currentItem?.id}
+              favoriteKeys={favoriteKeys}
               onPlay={(item, list) => {
                 const idx = list.indexOf(item);
                 void playAt(list, idx >= 0 ? idx : 0);
               }}
+              onToggleFavorite={(item) => void toggleFavorite(item)}
+            />
+          ) : (
+            <LibraryPage
+              favorites={favorites}
+              history={history}
+              activeItemId={currentItem?.id}
+              favoriteKeys={favoriteKeys}
+              onPlay={(item, list) => {
+                const idx = list.indexOf(item);
+                void playAt(list, idx >= 0 ? idx : 0);
+              }}
+              onToggleFavorite={(item) => void toggleFavorite(item)}
+              onClearHistory={() => void clearHistory()}
             />
           )}
         </main>
@@ -288,12 +427,17 @@ export default function App() {
         playing={playing}
         currentTime={currentTime}
         duration={duration}
+        favorite={currentFavorite}
         lyricOpen={lyricOpen}
+        queueOpen={queueOpen}
         onToggle={togglePlay}
         onPrev={() => step(-1)}
         onNext={() => step(1)}
         onSeek={seek}
-        onToggleLyric={() => setLyricOpen((v) => !v)}
+        onToggleFavorite={() => currentItem && void toggleFavorite(currentItem)}
+        onToggleLyric={toggleLyric}
+        onToggleQueue={toggleQueue}
+        onOpenStage={openStage}
       />
 
       <LyricDrawer
@@ -306,6 +450,43 @@ export default function App() {
         onClose={() => setLyricOpen(false)}
         onSeek={seek}
       />
+
+      <QueueDrawer
+        open={queueOpen}
+        elevated={stageOpen}
+        items={queue}
+        currentIndex={currentIndex}
+        onClose={() => setQueueOpen(false)}
+        onJump={(i) => void playAt(queue, i)}
+      />
+
+      {stageOpen && (
+        <NowPlaying
+          item={currentItem}
+          playing={playing}
+          currentTime={currentTime}
+          duration={duration}
+          volume={volume}
+          shuffle={shuffle}
+          repeat={repeat}
+          favorite={currentFavorite}
+          sourceName={currentSourceName}
+          lyricLoading={lyricLoading}
+          lyricError={lyricError}
+          lyricLines={lyricLines}
+          queueOpen={queueOpen}
+          onClose={closeStage}
+          onToggle={togglePlay}
+          onPrev={() => step(-1)}
+          onNext={() => step(1)}
+          onSeek={seek}
+          onVolume={setVolume}
+          onToggleShuffle={() => setShuffle((v) => !v)}
+          onCycleRepeat={cycleRepeat}
+          onToggleFavorite={() => currentItem && void toggleFavorite(currentItem)}
+          onToggleQueue={toggleQueue}
+        />
+      )}
 
       {consentOpen && <LocationDialog onAllow={() => void allowLocation()} onDeny={() => void denyLocation()} />}
 

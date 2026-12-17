@@ -1,50 +1,63 @@
-import { AlignLeft, Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { AlignLeft, Heart, ListMusic, Maximize2, Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
+import { SeekBar } from "./SeekBar";
 
 interface Props {
   item: MusicItem | null;
   playing: boolean;
   currentTime: number;
   duration: number;
+  favorite: boolean;
   lyricOpen: boolean;
+  queueOpen: boolean;
   onToggle: () => void;
   onPrev: () => void;
   onNext: () => void;
   onSeek: (sec: number) => void;
+  onToggleFavorite: () => void;
   onToggleLyric: () => void;
+  onToggleQueue: () => void;
+  onOpenStage: () => void;
 }
 
 export function MiniPlayer(props: Props) {
-  const { item, playing, currentTime, duration, lyricOpen, onToggle, onPrev, onNext, onSeek, onToggleLyric } = props;
+  const {
+    item,
+    playing,
+    currentTime,
+    duration,
+    favorite,
+    lyricOpen,
+    queueOpen,
+    onToggle,
+    onPrev,
+    onNext,
+    onSeek,
+    onToggleFavorite,
+    onToggleLyric,
+    onToggleQueue,
+    onOpenStage,
+  } = props;
   const total = duration > 0 ? duration : (item?.duration ?? 0);
-  const ratio = total > 0 ? Math.min(1, Math.max(0, currentTime / total)) : 0;
 
   return (
     <footer className="player" aria-label="播放控制">
+      <SeekBar className="player-progress" currentTime={currentTime} duration={total} onSeek={onSeek} disabled={!item} />
+
       <div
-        className="player-progress"
-        role="slider"
-        aria-label="播放进度"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(total)}
-        aria-valuenow={Math.round(currentTime)}
+        className="player-now"
+        role="button"
         tabIndex={item ? 0 : -1}
-        onClick={(e) => {
-          if (!item || total <= 0) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          onSeek(((e.clientX - rect.left) / rect.width) * total);
-        }}
+        aria-label={item ? `打开播放舞台：${item.title}` : undefined}
+        onClick={() => item && onOpenStage()}
         onKeyDown={(e) => {
-          if (!item || total <= 0) return;
-          if (e.key === "ArrowRight") onSeek(Math.min(total, currentTime + 5));
-          if (e.key === "ArrowLeft") onSeek(Math.max(0, currentTime - 5));
+          if (item && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            onOpenStage();
+          }
         }}
       >
-        <div className="player-progress-fill" style={{ transform: `scaleX(${ratio})` }} />
-      </div>
-
-      <div className="player-now">
         <span className="player-cover" aria-hidden>
           {item?.artwork ? <img src={item.artwork} alt="" /> : <Music2 size={18} strokeWidth={1.5} />}
         </span>
@@ -82,6 +95,16 @@ export function MiniPlayer(props: Props) {
         </span>
         <button
           type="button"
+          className={`icon-btn icon-fav${favorite ? " is-on" : ""}`}
+          onClick={onToggleFavorite}
+          disabled={!item}
+          aria-label={favorite ? "取消收藏" : "收藏"}
+          aria-pressed={favorite}
+        >
+          <Heart size={18} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
+        </button>
+        <button
+          type="button"
           className={`icon-btn${lyricOpen ? " is-on" : ""}`}
           onClick={onToggleLyric}
           disabled={!item}
@@ -89,6 +112,19 @@ export function MiniPlayer(props: Props) {
           aria-pressed={lyricOpen}
         >
           <AlignLeft size={18} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn${queueOpen ? " is-on" : ""}`}
+          onClick={onToggleQueue}
+          disabled={!item}
+          aria-label="播放队列"
+          aria-pressed={queueOpen}
+        >
+          <ListMusic size={18} strokeWidth={1.5} />
+        </button>
+        <button type="button" className="icon-btn" onClick={onOpenStage} disabled={!item} aria-label="播放舞台">
+          <Maximize2 size={16} strokeWidth={1.5} />
         </button>
       </div>
     </footer>

@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 import type {
   City,
+  LibraryData,
   LyricResult,
   MediaSource,
+  MusicItem,
   PluginMeta,
   RpcResult,
   SearchResult,
@@ -27,6 +29,12 @@ declare global {
         search(platform: string, query: string, page?: number, type?: string): Promise<RpcResult<SearchResult>>;
         mediaSource(platform: string, item: unknown, quality?: string): Promise<RpcResult<MediaSource>>;
         lyric(platform: string, item: unknown): Promise<RpcResult<LyricResult | null>>;
+      };
+      library: {
+        get(): Promise<RpcResult<LibraryData>>;
+        toggleFavorite(item: MusicItem): Promise<RpcResult<LibraryData>>;
+        addHistory(item: MusicItem): Promise<RpcResult<LibraryData>>;
+        clearHistory(): Promise<RpcResult<LibraryData>>;
       };
     };
   }

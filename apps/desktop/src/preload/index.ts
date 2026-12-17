@@ -18,6 +18,12 @@ const api = {
       ipcRenderer.invoke("ft:plugins:media-source", platform, item, quality),
     lyric: (platform: string, item: unknown) => ipcRenderer.invoke("ft:plugins:lyric", platform, item),
   },
+  library: {
+    get: () => ipcRenderer.invoke("ft:library:get"),
+    toggleFavorite: (item: unknown) => ipcRenderer.invoke("ft:library:toggle-favorite", item),
+    addHistory: (item: unknown) => ipcRenderer.invoke("ft:library:add-history", item),
+    clearHistory: () => ipcRenderer.invoke("ft:library:clear-history"),
+  },
 };
 
 contextBridge.exposeInMainWorld("freetune", api);
