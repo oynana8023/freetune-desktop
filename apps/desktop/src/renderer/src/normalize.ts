@@ -74,6 +74,28 @@ export const SEARCH_TYPE_LABELS: Record<string, string> = {
 
 export type DetailKind = "playlist" | "album" | "rank" | "artist";
 
+/** 各页共用的音源偏好顺序：默认优先免费概念版，其次其它源 */
+export const PREFERRED_PLATFORMS = ["kg-lite", "ne-source", "qq-source", "kg-source"];
+
+/** 文本标准化：小写并去掉空白、连字符与中英文标点，用于曲目匹配与去重 */
+export function normText(s: unknown): string {
+  return String(s ?? "")
+    .toLowerCase()
+    .replace(/[\s\-_·.,，。!！?？'"“”‘’()（）[\]【】]/g, "");
+}
+
+export function sortByPreferred<T extends { platform: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    const ia = PREFERRED_PLATFORMS.indexOf(a.platform);
+    const ib = PREFERRED_PLATFORMS.indexOf(b.platform);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+}
+
+export function pickPreferred<T extends { platform: string }>(list: T[]): T | undefined {
+  return PREFERRED_PLATFORMS.map((p) => list.find((x) => x.platform === p)).find(Boolean) ?? list[0];
+}
+
 export interface DetailTarget {
   kind: DetailKind;
   platform: string;

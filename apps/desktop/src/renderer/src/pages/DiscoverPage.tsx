@@ -25,10 +25,9 @@ import {
   songsOf,
   titleOf,
   worksText,
+  pickPreferred,
   type DetailTarget,
 } from "../normalize";
-
-const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 
 interface Props {
   weather: WeatherNow | null;
@@ -46,8 +45,7 @@ type SubPage = { kind: "playlists"; tagId: string } | { kind: "ranks" } | null;
 
 function pickPlatform(plugins: PluginMeta[], cap: "sheet" | "rank"): string {
   const capable = plugins.filter((p) => !p.failed && p.capabilities.includes(cap));
-  const hit = PREFERRED.map((p) => capable.find((x) => x.platform === p)).find(Boolean);
-  return (hit ?? capable[0])?.platform ?? "";
+  return pickPreferred(capable)?.platform ?? "";
 }
 
 function str(v: unknown): string {

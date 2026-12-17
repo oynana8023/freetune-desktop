@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { log } from "./logger";
-import { getLibrary, LOCAL_AUDIO_EXTS } from "./library";
+import { getLibrary, getLocalCoverDir, LOCAL_AUDIO_EXTS } from "./library";
 
 type ResponseBody = ConstructorParameters<typeof Response>[0];
 
@@ -296,8 +296,22 @@ async function downloadCover(remote: string, file: string, metaFile: string, dir
   }
 }
 
+function handleLocalCover(req: Request): Response {
+  const url = new URL(req.url);
+  const p = url.searchParams.get("p") ?? "";
+  if (!p || !path.isAbsolute(p)) return new Response("bad path", { status: 400 });
+  const resolved = path.resolve(p);
+  const dir = path.resolve(getLocalCoverDir());
+  const rel = path.relative(dir, resolved);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return new Response("forbidden", { status: 403 });
+  const ct = COVER_MIME[path.extname(resolved).toLowerCase()];
+  if (!ct) return new Response("unsupported", { status: 415 });
+  return serveFile(resolved, ct, req.headers.get("range"));
+}
+
 async function handleCover(req: Request): Promise<Response> {
   const url = new URL(req.url);
+  if (url.host === "local") return handleLocalCover(req);
   const remote = url.searchParams.get("u") ?? "";
   if (!/^https:\/\//i.test(remote)) return new Response("bad url", { status: 400 });
   const dir = coverDir();

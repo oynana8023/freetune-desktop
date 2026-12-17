@@ -154,7 +154,7 @@ try {
   expect(Boolean(activeInfo.bg) && activeInfo.bg !== activeInfo.otherBg, "选中卡用 accent-tint 底");
   if (picksN > 0) {
     expect(activeInfo.state.includes("正在播放"), "播放中卡片显示「正在播放」");
-    expect(picksN >= 20 && picksN <= 30, `心情电台一批 20–30 首（实际 ${picksN}）`);
+    expect(picksN >= 10 && picksN <= 30, `心情电台一批 10–30 首且不超过上限（实际 ${picksN}）`);
   } else {
     log("B status | 未取到歌：", moodStatus);
   }

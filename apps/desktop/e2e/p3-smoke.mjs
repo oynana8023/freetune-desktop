@@ -156,8 +156,19 @@ try {
     }
     log("B fallback search play |", started, "| title:", clean(await win.textContent(".player-title")));
   }
-  await win.waitForTimeout(1500);
-  const statsNow = fs.existsSync(statsFile) ? JSON.parse(fs.readFileSync(statsFile, "utf8")).plays ?? [] : [];
+  // 听歌统计改为听满阈值（时长一半，夹在 3–15 秒）才记账，这里最多等 26 秒
+  let statsNow = [];
+  if (started) {
+    const deadline = Date.now() + 26000;
+    while (Date.now() < deadline) {
+      statsNow = fs.existsSync(statsFile) ? JSON.parse(fs.readFileSync(statsFile, "utf8")).plays ?? [] : [];
+      if (statsNow.length > playsBefore) break;
+      await win.waitForTimeout(500);
+    }
+  } else {
+    await win.waitForTimeout(1500);
+    statsNow = fs.existsSync(statsFile) ? JSON.parse(fs.readFileSync(statsFile, "utf8")).plays ?? [] : [];
+  }
   log("B stats.json | plays before:", playsBefore, "-> now:", statsNow.length, "| last:", statsNow[statsNow.length - 1]?.title);
   if (started) expect(statsNow.length > playsBefore, "播放后写入 stats.json");
 
@@ -200,18 +211,18 @@ try {
   await win.waitForSelector(".appearance-page", { timeout: 5000 });
   await win.waitForSelector(".auto-theme", { timeout: 5000 });
   const cssVar = (name) => win.evaluate((n) => document.documentElement.style.getPropertyValue(n).trim(), name);
-  const skinCards = (await win.locator(".skin-card").allInnerTexts()).map(clean);
-  log("D skins |", skinCards.map((s) => s.slice(0, 44)).join(" || "));
-  expect(skinCards.length === 2, "内置 2 套皮肤（晨雾 + 墨夜）");
-  const inkDelete = await win.locator('.skin-card:has-text("墨夜") button[aria-label="删除皮肤 墨夜"]').count();
+  const skinCards = (await win.locator(".skin-side-item .skin-side-name").allInnerTexts()).map(clean);
+  log("D skins |", skinCards.join(" || "));
+  expect(skinCards.length === 2 && skinCards.includes("晨雾") && skinCards.includes("墨夜"), "内置 2 套皮肤（晨雾 + 墨夜）");
+  const inkDelete = await win.locator('.skin-side-item:has-text("墨夜") button[aria-label="删除皮肤 墨夜"]').count();
   expect(inkDelete === 0, "内置皮肤不可删除");
   log(
     "D off | checked:",
-    await win.locator(".switch").getAttribute("aria-checked"),
-    "| now:",
-    clean(await win.textContent(".auto-theme-now")),
-    "| select disabled:",
-    await win.locator(".auto-theme-pick select").first().isDisabled()
+    await win.locator('.auto-theme .switch[aria-label="按时段自动切换皮肤"]').getAttribute("aria-checked"),
+    "| state:",
+    clean(await win.textContent(".auto-theme .switch-text")),
+    "| picks off:",
+    await win.locator(".auto-theme-picks.is-off").count()
   );
   await win.screenshot({ path: shot("p3-05-appearance-auto-theme-off.png") });
 
@@ -223,8 +234,8 @@ try {
   const desired = isDay ? "morning-fog" : "ink-night";
   log("D clock | hour:", hour, "| isDay:", isDay, "| bg0:", bg0);
 
-  await win.click(".switch");
-  await win.waitForFunction(() => document.querySelector(".switch")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+  await win.click('.auto-theme .switch[aria-label="按时段自动切换皮肤"]');
+  await win.waitForFunction(() => document.querySelector('.auto-theme .switch[aria-label="按时段自动切换皮肤"]')?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
   await win.waitForTimeout(1000);
   const s1 = readSettings();
   const bg1 = (await cssVar("--bg")).toLowerCase();
@@ -261,7 +272,7 @@ try {
 
   // 开启时段主题后手动应用另一套 → 记到当前时段（此时激活的是 other，手动应用默认那套）
   const manualName = isDay ? "晨雾" : "墨夜";
-  await win.locator(`.skin-card:has-text("${manualName}") button[aria-label="应用皮肤 ${manualName}"]`).click();
+  await win.click(`.skin-side-item:has-text("${manualName}")`);
   await win.waitForTimeout(1000);
   const s2 = readSettings();
   const slotKey = isDay ? "daySkinId" : "nightSkinId";
@@ -294,13 +305,13 @@ try {
   log("D select back | swapped2:", swapped2, "| backed:", backed, "| active:", readSettings().activeSkin, "| bg:", await cssVar("--bg"));
   expect(swapped2, `下拉选「${other}」后生效`);
   expect(backed, `时段选回默认后切回「${desired}」`);
-  await win.click(".switch");
-  await win.waitForFunction(() => document.querySelector(".switch")?.getAttribute("aria-checked") === "false", null, { timeout: 5000 });
+  await win.click('.auto-theme .switch[aria-label="按时段自动切换皮肤"]');
+  await win.waitForFunction(() => document.querySelector('.auto-theme .switch[aria-label="按时段自动切换皮肤"]')?.getAttribute("aria-checked") === "false", null, { timeout: 5000 });
   await win.waitForTimeout(400);
   expect(readSettings().autoTheme === false, "再次点击关闭 autoTheme");
-  const activeNow = clean(await win.locator(".skin-card.is-active .skin-card-name").innerText().catch(() => ""));
+  const activeNow = clean(await win.locator(".skin-side-item.is-active .skin-side-name").innerText().catch(() => ""));
   if (activeNow !== "晨雾") {
-    await win.locator('.skin-card:has-text("晨雾") button[aria-label="应用皮肤 晨雾"]').click();
+    await win.click('.skin-side-item:has-text("晨雾")');
     await win.waitForFunction(() => document.querySelector(".app")?.getAttribute("data-cover-shape") === "card", null, { timeout: 5000 });
     await win.waitForTimeout(400);
   }

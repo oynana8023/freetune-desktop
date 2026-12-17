@@ -66,6 +66,8 @@ export function DetailPage({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [moreNeedLogin, setMoreNeedLogin] = useState(false);
   const [meta, setMeta] = useState<Record<string, unknown>>({});
   const [artistTab, setArtistTab] = useState<ArtistTab>("music");
   const [albums, setAlbums] = useState<MusicItem[]>([]);
@@ -140,6 +142,8 @@ export function DetailPage({
     setLoading(true);
     setError(null);
     setErrorCode(null);
+    setMoreError(null);
+    setMoreNeedLogin(false);
     setSongs([]);
     setAlbums([]);
     setPhotos([]);
@@ -173,6 +177,8 @@ export function DetailPage({
     if (loading || loadingMore || isEnd) return;
     const token = seqRef.current;
     setLoadingMore(true);
+    setMoreError(null);
+    setMoreNeedLogin(false);
     try {
       const next = page + 1;
       const res = await fetchPage(next);
@@ -193,8 +199,9 @@ export function DetailPage({
       setPage(next);
       setIsEnd(res.isEnd || res.data.length === 0);
     } catch (e) {
-      setError(errMessage(e));
-      setErrorCode(e instanceof ApiError ? e.code : null);
+      if (token !== seqRef.current) return;
+      setMoreError(errMessage(e) || "加载更多失败，请重试");
+      setMoreNeedLogin(e instanceof ApiError && Boolean(e.code && e.code.startsWith("AUTH_")));
     } finally {
       setLoadingMore(false);
     }
@@ -365,11 +372,27 @@ export function DetailPage({
         </div>
       )}
 
-      {!loading && !isEnd && !error && (
+      {!loading && !isEnd && (
         <div className="sec-more">
-          <button type="button" className="btn-quiet" onClick={() => void loadMore()} disabled={loadingMore}>
-            {loadingMore ? "加载中…" : "加载更多"}
-          </button>
+          {moreError ? (
+            <div className="sec-more-error" role="alert">
+              <span>{moreError}</span>
+              <div className="state-actions">
+                {moreNeedLogin && (
+                  <button type="button" className="btn-quiet" onClick={() => onNeedLogin(platform)}>
+                    去登录
+                  </button>
+                )}
+                <button type="button" className="btn-quiet" onClick={() => void loadMore()} disabled={loadingMore}>
+                  {loadingMore ? "加载中…" : "重试"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn-quiet" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? "加载中…" : "加载更多"}
+            </button>
+          )}
         </div>
       )}
     </div>

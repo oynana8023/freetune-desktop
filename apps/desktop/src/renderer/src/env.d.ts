@@ -102,8 +102,17 @@ declare global {
         addToPlaylist(id: string, items: MusicItem | MusicItem[]): Promise<RpcResult<LibraryData>>;
         removeFromPlaylist(id: string, item: MusicItem): Promise<RpcResult<LibraryData>>;
         pickLocal(): Promise<RpcResult<LibraryData | null>>;
+        pickLocalFolder(): Promise<RpcResult<LibraryData | null>>;
         removeLocal(item: MusicItem): Promise<RpcResult<LibraryData>>;
         localUrl(item: MusicItem): Promise<RpcResult<{ url: string }>>;
+        updateLocalMeta(item: MusicItem, patch: { duration?: number }): Promise<RpcResult<LibraryData>>;
+        exportPlaylist(
+          id: string,
+          format: "m3u" | "json"
+        ): Promise<RpcResult<{ saved: boolean; path?: string }>>;
+        importPlaylist(
+          filePath?: string
+        ): Promise<RpcResult<{ library: LibraryData; name: string; count: number } | null>>;
       };
       cache: {
         stats(): Promise<RpcResult<{ audioMB: number; coversMB: number }>>;
@@ -134,12 +143,17 @@ declare global {
         record(item: MusicItem): Promise<RpcResult<StatsRecordResult>>;
         summary(range: StatsRange): Promise<RpcResult<StatsSummary>>;
         reset(): Promise<RpcResult<StatsRecordResult>>;
+        exportImage(
+          dataUrl: string,
+          rangeLabel?: string
+        ): Promise<RpcResult<{ saved: boolean; path?: string }>>;
       };
       app: {
         info(): Promise<RpcResult<AppInfo>>;
         reveal(target: "data" | "logs" | "diagnostics", filePath?: string): Promise<RpcResult<boolean>>;
         openExternal(url: string): Promise<RpcResult<boolean>>;
         onAction(cb: (action: string) => void): () => void;
+        setNowPlaying(info: { title: string; artist: string; playing: boolean } | null): void;
         closeChoice(action: "tray" | "quit" | "cancel", remember?: boolean): Promise<RpcResult<boolean>>;
         onCloseRequest(cb: () => void): () => void;
       };

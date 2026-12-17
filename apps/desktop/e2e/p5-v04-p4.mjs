@@ -158,6 +158,7 @@ try {
   );
 
   await win.click('.skin-current-actions button:has-text("重置")');
+  await win.click('.skin-current-actions button:has-text("再点一次确认")');
   await win.waitForTimeout(800);
   const afterReset = await win.evaluate(() => ({
     accent: document.documentElement.style.getPropertyValue("--accent").trim().toLowerCase(),

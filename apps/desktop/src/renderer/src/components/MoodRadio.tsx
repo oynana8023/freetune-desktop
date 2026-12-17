@@ -3,8 +3,8 @@ import { CloudRain, Coffee, Disc3, Flame, Heart, Moon, RefreshCw, Smile, Target 
 import type { MusicItem, PluginMeta, WeatherNow } from "../../../shared/types";
 import { weatherGroupOf, rainyFirst } from "../../../shared/greeting";
 import { errMessage, unwrap } from "../api";
+import { sortByPreferred } from "../normalize";
 
-const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 const MAX_TRACKS = 30;
 
 type MoodIcon = ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -96,9 +96,7 @@ interface Props {
 export function MoodRadio({ plugins, weather, onPlayList }: Props) {
   const platforms = useMemo(() => {
     const capable = plugins.filter((p) => !p.failed && p.capabilities.includes("search"));
-    const ordered = PREFERRED.map((p) => capable.find((x) => x.platform === p)).filter(Boolean) as PluginMeta[];
-    const rest = capable.filter((x) => !PREFERRED.includes(x.platform));
-    return [...ordered, ...rest].slice(0, 2).map((p) => p.platform);
+    return sortByPreferred(capable).slice(0, 2).map((p) => p.platform);
   }, [plugins]);
 
   const moods = useMemo(
@@ -154,6 +152,7 @@ export function MoodRadio({ plugins, weather, onPlayList }: Props) {
       const seen = new Set<string>();
       const picks: MusicItem[] = [];
       const push = (x: MusicItem | undefined) => {
+        if (picks.length >= MAX_TRACKS) return;
         if (!x || x.payType === 1) return;
         const key = trackKey(x);
         if (!key || key === "|" || seen.has(key)) return;

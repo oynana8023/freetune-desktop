@@ -4,9 +4,8 @@ import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
 import { SongRow } from "../components/SongRow";
 import { MediaCard } from "../components/MediaCard";
-import { platformOf, SEARCH_TYPE_LABELS, type DetailTarget, type MvRequest } from "../normalize";
+import { pickPreferred, platformOf, SEARCH_TYPE_LABELS, type DetailTarget, type MvRequest } from "../normalize";
 
-const PREFERRED_PLATFORMS = ["kg-lite", "ne-source", "qq-source", "kg-source"];
 const HISTORY_KEY = "ft.searchHistory";
 const MAX_HISTORY = 8;
 
@@ -69,10 +68,7 @@ export function SearchPage({
   const lastRunRef = useRef("");
   const searchedRef = useRef({ query: "", plt: "", kind: "music" });
 
-  const defaultPlatform = useMemo(() => {
-    const hit = PREFERRED_PLATFORMS.map((p) => searchPlugins.find((x) => x.platform === p)).find(Boolean);
-    return hit?.platform ?? searchPlugins[0]?.platform ?? "";
-  }, [searchPlugins]);
+  const defaultPlatform = useMemo(() => pickPreferred(searchPlugins)?.platform ?? "", [searchPlugins]);
 
   useEffect(() => {
     if (!platform && defaultPlatform) setPlatform(defaultPlatform);
@@ -166,6 +162,20 @@ export function SearchPage({
     void runSearch(text, platform, type);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, platform]);
+
+  // 输入防抖：停止输入约 450ms 后自动搜索；回车/切换类型/点历史会立即执行并置 lastRunRef，定时器自然跳过
+  useEffect(() => {
+    const text = q.trim();
+    if (!text || !platform) return;
+    const key = `${platform}|${text}|${type}`;
+    if (lastRunRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      if (lastRunRef.current === key) return;
+      lastRunRef.current = key;
+      void runSearch(text, platform, type);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [q, platform, type, runSearch]);
 
   const rerun = () => {
     lastRunRef.current = `${platform}|${q.trim()}|${type}`;

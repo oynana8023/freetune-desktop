@@ -45,8 +45,8 @@ try {
   expect(Number(badge) > 0, "插件中心带数量角标");
 
   await win.click('.side-item:has-text("免费听")');
-  await win.waitForSelector(".free-page .page-title", { timeout: 5000 });
-  const freeTitle = clean(await win.textContent(".free-page .page-title"));
+  await win.waitForSelector(".free-listen .discover-greeting", { timeout: 5000 });
+  const freeTitle = clean(await win.textContent(".free-listen .discover-greeting"));
   await win.screenshot({ path: path.join(shots, "v04-p2-sidebar.png") });
   expect(freeTitle === "免费听", "免费听导航位可进入");
   await win.click('.side-item:has-text("发现")');

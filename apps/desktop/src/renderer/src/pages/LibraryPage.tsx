@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, FolderPlus, Play, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, FileJson, FolderPlus, FolderSearch, Play, Trash2, Upload } from "lucide-react";
 import type { MusicItem, Playlist } from "../../../shared/types";
 import { SongRow } from "../components/SongRow";
 import { ReportPanel } from "../components/ReportPanel";
@@ -21,10 +21,17 @@ interface Props {
   onDeletePlaylist: (id: string) => void;
   onRemoveFromPlaylist: (id: string, item: MusicItem) => void;
   onPickLocal: () => void;
+  onScanLocalFolder: () => void;
   onRemoveLocal: (item: MusicItem) => void;
+  onExportPlaylist: (id: string, format: "m3u" | "json") => void;
+  onImportPlaylist: () => void;
 }
 
 type Tab = "fav" | "history" | "local" | "playlists" | "report";
+
+const TAB_KEY = "ft.libraryTab";
+const SEL_KEY = "ft.libraryPlaylist";
+const TABS: Tab[] = ["fav", "history", "local", "playlists", "report"];
 
 export function LibraryPage({
   favorites,
@@ -43,10 +50,43 @@ export function LibraryPage({
   onDeletePlaylist,
   onRemoveFromPlaylist,
   onPickLocal,
+  onScanLocalFolder,
   onRemoveLocal,
+  onExportPlaylist,
+  onImportPlaylist,
 }: Props) {
-  const [tab, setTab] = useState<Tab>("fav");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTabState] = useState<Tab>(() => {
+    try {
+      const raw = localStorage.getItem(TAB_KEY);
+      return raw && (TABS as string[]).includes(raw) ? (raw as Tab) : "fav";
+    } catch {
+      return "fav";
+    }
+  });
+  const [selectedId, setSelectedIdState] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(TAB_KEY) === "playlists" ? localStorage.getItem(SEL_KEY) : null;
+    } catch {
+      return null;
+    }
+  });
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      // 存储不可用时仅保留本次会话状态
+    }
+  };
+  const setSelectedId = (id: string | null) => {
+    setSelectedIdState(id);
+    try {
+      if (id) localStorage.setItem(SEL_KEY, id);
+      else localStorage.removeItem(SEL_KEY);
+    } catch {
+      // 同上
+    }
+  };
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
@@ -181,10 +221,16 @@ export function LibraryPage({
           </button>
         )}
         {tab === "local" && (
-          <button type="button" className="btn-quiet lib-clear" onClick={onPickLocal}>
-            <FolderPlus size={14} strokeWidth={1.5} aria-hidden />
-            添加本地音乐
-          </button>
+          <div className="lib-actions">
+            <button type="button" className="btn-quiet lib-clear" onClick={onScanLocalFolder}>
+              <FolderSearch size={14} strokeWidth={1.5} aria-hidden />
+              扫描文件夹
+            </button>
+            <button type="button" className="btn-quiet lib-clear" onClick={onPickLocal}>
+              <FolderPlus size={14} strokeWidth={1.5} aria-hidden />
+              添加本地音乐
+            </button>
+          </div>
         )}
       </header>
 
@@ -202,6 +248,28 @@ export function LibraryPage({
                 <h2 className="playlist-name">{selected.name}</h2>
                 <span className="playlist-count num">{selected.items.length} 首</span>
               </div>
+              <span className="playlist-export">
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  disabled={!selected.items.length}
+                  onClick={() => onExportPlaylist(selected.id, "m3u")}
+                  aria-label={`导出歌单 ${selected.name} 为 M3U`}
+                >
+                  <Download size={14} strokeWidth={1.5} aria-hidden />
+                  导出 M3U
+                </button>
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  disabled={!selected.items.length}
+                  onClick={() => onExportPlaylist(selected.id, "json")}
+                  aria-label={`导出歌单 ${selected.name} 为 JSON`}
+                >
+                  <FileJson size={14} strokeWidth={1.5} aria-hidden />
+                  导出 JSON
+                </button>
+              </span>
               <button
                 type="button"
                 className="btn-quiet"
@@ -235,6 +303,10 @@ export function LibraryPage({
               <button type="submit" className="btn-quiet" disabled={creating || !newName.trim()}>
                 <FolderPlus size={14} strokeWidth={1.5} aria-hidden />
                 {creating ? "创建中" : "新建歌单"}
+              </button>
+              <button type="button" className="btn-quiet" onClick={onImportPlaylist}>
+                <Upload size={14} strokeWidth={1.5} aria-hidden />
+                导入歌单
               </button>
             </form>
             {createErr && <p className="form-error">{createErr}</p>}

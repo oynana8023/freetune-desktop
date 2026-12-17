@@ -412,6 +412,7 @@ export interface DesktopLyricsPrefs {
 export interface DesktopLyricLine {
   time: number;
   text: string;
+  trans?: string;
 }
 
 /* ---------- P3 温度：听歌报告 / 设置 / 更新 / 诊断包 ---------- */

@@ -21,6 +21,7 @@ import type {
   WeatherNow,
 } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
+import { fmtMinutes } from "../format";
 import logoUrl from "../assets/logo.png";
 
 interface Props {
@@ -42,15 +43,17 @@ function fmtBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function fmtMinutes(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return s > 0 ? `不到 1 分钟` : "0 分钟";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} 分钟`;
-  const h = Math.floor(m / 60);
-  const rem = m % 60;
-  return rem ? `${h} 小时 ${rem} 分` : `${h} 小时`;
-}
+const SECTIONS = [
+  { id: "general", label: "通用" },
+  { id: "weather", label: "天气与位置" },
+  { id: "appearance", label: "外观" },
+  { id: "data", label: "数据与播放" },
+  { id: "update", label: "更新" },
+  { id: "diag", label: "诊断包" },
+  { id: "about", label: "关于" },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]["id"];
 
 function updaterText(s: UpdaterStatus | null): string {
   if (!s) return "还没有检查过更新。";
@@ -96,6 +99,35 @@ export function SettingsPage({
   const [checking, setChecking] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [diag, setDiag] = useState<DiagResult | null>(null);
+  const [activeSec, setActiveSec] = useState<SectionId>("general");
+  const pageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = pageRef.current?.closest(".content") as HTMLElement | null;
+    const target: HTMLElement | Window = root ?? window;
+    const onScroll = () => {
+      let cur: SectionId = SECTIONS[0].id;
+      if (root && root.scrollTop + root.clientHeight >= root.scrollHeight - 4) {
+        // 滚动到底时末尾分组可能到不了顶部，直接高亮最后一组
+        cur = SECTIONS[SECTIONS.length - 1].id;
+      } else {
+        const base = (root ? root.getBoundingClientRect().top : 0) + 110;
+        for (const s of SECTIONS) {
+          const el = document.getElementById(`settings-sec-${s.id}`);
+          if (el && el.getBoundingClientRect().top <= base) cur = s.id;
+        }
+      }
+      setActiveSec(cur);
+    };
+    onScroll();
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const jumpTo = (id: SectionId) => {
+    setActiveSec(id);
+    document.getElementById(`settings-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -250,12 +282,26 @@ export function SettingsPage({
   const showRelease = Boolean(updater?.releaseUrl && (updater.state === "dev" || updater.state === "portable" || updater.state === "error"));
 
   return (
-    <div className="page settings-page">
+    <div className="page settings-page" ref={pageRef}>
       <header className="lib-head">
         <h1 className="lib-title">设置</h1>
       </header>
 
-      <section className="settings-sec" aria-label="通用">
+      <nav className="settings-nav" aria-label="设置分组">
+        {SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`settings-nav-btn${activeSec === s.id ? " is-active" : ""}`}
+            aria-current={activeSec === s.id ? "true" : undefined}
+            onClick={() => jumpTo(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="settings-sec" id="settings-sec-general" aria-label="通用">
         <h2 className="settings-sec-title">通用</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -288,7 +334,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="天气与位置">
+      <section className="settings-sec" id="settings-sec-weather" aria-label="天气与位置">
         <h2 className="settings-sec-title">天气与位置</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -347,7 +393,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="外观">
+      <section className="settings-sec" id="settings-sec-appearance" aria-label="外观">
         <h2 className="settings-sec-title">外观</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -367,7 +413,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="数据与播放">
+      <section className="settings-sec" id="settings-sec-data" aria-label="数据与播放">
         <h2 className="settings-sec-title">数据与播放</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -460,7 +506,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="更新">
+      <section className="settings-sec" id="settings-sec-update" aria-label="更新">
         <h2 className="settings-sec-title">更新</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -498,7 +544,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="诊断包">
+      <section className="settings-sec" id="settings-sec-diag" aria-label="诊断包">
         <h2 className="settings-sec-title">诊断包</h2>
         <div className="settings-card">
           <div className="settings-row">
@@ -532,7 +578,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="settings-sec" aria-label="关于">
+      <section className="settings-sec" id="settings-sec-about" aria-label="关于">
         <h2 className="settings-sec-title">关于</h2>
         <div className="settings-card settings-about">
           <img className="settings-about-logo" src={logoUrl} alt="FreeTune 图标" width={56} height={56} />

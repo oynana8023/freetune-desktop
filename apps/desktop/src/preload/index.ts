@@ -75,8 +75,14 @@ const api = {
     removeFromPlaylist: (id: string, item: unknown) =>
       ipcRenderer.invoke("ft:library:remove-from-playlist", id, item),
     pickLocal: () => ipcRenderer.invoke("ft:library:pick-local"),
+    pickLocalFolder: () => ipcRenderer.invoke("ft:library:pick-local-folder"),
     removeLocal: (item: unknown) => ipcRenderer.invoke("ft:library:remove-local", item),
     localUrl: (item: unknown) => ipcRenderer.invoke("ft:library:local-url", item),
+    updateLocalMeta: (item: unknown, patch: unknown) =>
+      ipcRenderer.invoke("ft:library:update-local-meta", item, patch),
+    exportPlaylist: (id: string, format: string) =>
+      ipcRenderer.invoke("ft:library:export-playlist", id, format),
+    importPlaylist: (filePath?: string) => ipcRenderer.invoke("ft:library:import-playlist", filePath),
   },
   cache: {
     stats: () => ipcRenderer.invoke("ft:cache:stats"),
@@ -107,12 +113,15 @@ const api = {
     record: (item: unknown) => ipcRenderer.invoke("ft:stats:record", item),
     summary: (range = "week") => ipcRenderer.invoke("ft:stats:summary", range),
     reset: () => ipcRenderer.invoke("ft:stats:reset"),
+    exportImage: (dataUrl: string, rangeLabel?: string) =>
+      ipcRenderer.invoke("ft:stats:export-image", dataUrl, rangeLabel),
   },
   app: {
     info: () => ipcRenderer.invoke("ft:app:info"),
     reveal: (target: string, filePath?: string) => ipcRenderer.invoke("ft:app:reveal", target, filePath),
     openExternal: (url: string) => ipcRenderer.invoke("ft:app:open-external", url),
     onAction: (cb: (action: string) => void) => on("ft:app:action", cb),
+    setNowPlaying: (info: unknown) => ipcRenderer.send("ft:app:now-playing", info),
     closeChoice: (action: "tray" | "quit" | "cancel", remember = false) =>
       ipcRenderer.invoke("ft:app:close-choice", action, remember),
     onCloseRequest: (cb: () => void) => on("ft:app:close-request", cb),

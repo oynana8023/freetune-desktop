@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck, FolderOpen, LogIn, LogOut, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
 import type {
   AccountInfo,
@@ -78,6 +78,26 @@ export function PluginCenterPage({
   const [importingLocal, setImportingLocal] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [confirmRow, setConfirmRow] = useState<string | null>(null);
+  const confirmRowTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmRowTimer.current) window.clearTimeout(confirmRowTimer.current);
+    };
+  }, []);
+
+  const askRowConfirm = (key: string, run: () => void) => {
+    if (confirmRow === key) {
+      if (confirmRowTimer.current) window.clearTimeout(confirmRowTimer.current);
+      setConfirmRow(null);
+      run();
+      return;
+    }
+    setConfirmRow(key);
+    if (confirmRowTimer.current) window.clearTimeout(confirmRowTimer.current);
+    confirmRowTimer.current = window.setTimeout(() => setConfirmRow(null), 4000);
+  };
 
   useEffect(() => {
     if (installed.length === 0) setSubOpen(true);
@@ -342,13 +362,13 @@ export function PluginCenterPage({
                     </button>
                     <button
                       type="button"
-                      className="pc-act is-quiet"
-                      onClick={() => void removePlugin(p)}
+                      className={`pc-act is-quiet settings-danger${confirmRow === `uninstall:${p.platform}` ? " is-confirming" : ""}`}
+                      onClick={() => askRowConfirm(`uninstall:${p.platform}`, () => void removePlugin(p))}
                       disabled={busy}
                       aria-label={`卸载 ${p.name}`}
                     >
                       <Trash2 size={14} strokeWidth={1.5} aria-hidden />
-                      卸载
+                      {confirmRow === `uninstall:${p.platform}` ? "再点一次确认" : "卸载"}
                     </button>
                   </span>
                 </div>
@@ -388,9 +408,13 @@ export function PluginCenterPage({
                               {ck?.busy ? "签到中…" : "每日签到"}
                             </button>
                           )}
-                          <button type="button" className="pc-act is-quiet" onClick={() => onLogout(p.platform)}>
+                          <button
+                            type="button"
+                            className={`pc-act is-quiet settings-danger${confirmRow === `logout:${p.platform}` ? " is-confirming" : ""}`}
+                            onClick={() => askRowConfirm(`logout:${p.platform}`, () => onLogout(p.platform))}
+                          >
                             <LogOut size={14} strokeWidth={1.5} aria-hidden />
-                            退出登录
+                            {confirmRow === `logout:${p.platform}` ? "再点一次确认" : "退出登录"}
                           </button>
                         </span>
                       </>

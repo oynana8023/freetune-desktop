@@ -8,6 +8,10 @@ interface Props {
   loading: boolean;
   error: string | null;
   lines: LyricLine[];
+  trans?: (LyricLine | null)[];
+  offset?: number;
+  onAdjustOffset?: (delta: number) => void;
+  onResetOffset?: () => void;
   currentTime: number;
   switchingSource?: boolean;
   onSwitchSource?: () => void;
@@ -15,16 +19,32 @@ interface Props {
   onSeek: (sec: number) => void;
 }
 
-/** L3 侧抽屉：同步歌词 */
-export function LyricDrawer({ open, title, loading, error, lines, currentTime, switchingSource, onSwitchSource, onClose, onSeek }: Props) {
+/** L3 侧抽屉：同步歌词（译文 + 偏移调节） */
+export function LyricDrawer({
+  open,
+  title,
+  loading,
+  error,
+  lines,
+  trans,
+  offset = 0,
+  onAdjustOffset,
+  onResetOffset,
+  currentTime,
+  switchingSource,
+  onSwitchSource,
+  onClose,
+  onSeek,
+}: Props) {
+  const effectiveTime = currentTime - offset;
   const activeIndex = useMemo(() => {
     let idx = -1;
     for (let i = 0; i < lines.length; i += 1) {
-      if (lines[i].time <= currentTime + 0.2) idx = i;
+      if (lines[i].time <= effectiveTime + 0.2) idx = i;
       else break;
     }
     return idx;
-  }, [lines, currentTime]);
+  }, [lines, effectiveTime]);
 
   const activeRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -68,17 +88,21 @@ export function LyricDrawer({ open, title, loading, error, lines, currentTime, s
   } else {
     body = (
       <div className="lyric-list">
-        {lines.map((line, i) => (
-          <button
-            key={`${line.time}-${i}`}
-            type="button"
-            ref={i === activeIndex ? activeRef : undefined}
-            className={`lyric-line${i === activeIndex ? " is-current" : ""}`}
-            onClick={() => onSeek(line.time)}
-          >
-            {line.text}
-          </button>
-        ))}
+        {lines.map((line, i) => {
+          const tr = trans?.[i]?.text;
+          return (
+            <button
+              key={`${line.time}-${i}`}
+              type="button"
+              ref={i === activeIndex ? activeRef : undefined}
+              className={`lyric-line${i === activeIndex ? " is-current" : ""}${tr ? " has-trans" : ""}`}
+              onClick={() => onSeek(Math.max(0, line.time + offset))}
+            >
+              <span className="lyric-line-text">{line.text}</span>
+              {tr && <span className="lyric-line-trans">{tr}</span>}
+            </button>
+          );
+        })}
       </div>
     );
   }
@@ -91,6 +115,37 @@ export function LyricDrawer({ open, title, loading, error, lines, currentTime, s
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
+      {!loading && !error && lines.length > 0 && onAdjustOffset && (
+        <div className="drawer-offset" role="group" aria-label="歌词偏移">
+          <button
+            type="button"
+            className="btn-quiet drawer-offset-btn"
+            onClick={() => onAdjustOffset(-0.5)}
+            aria-label="歌词提前 0.5 秒"
+            title="歌词提前 0.5 秒"
+          >
+            -0.5s
+          </button>
+          <button
+            type="button"
+            className={`btn-quiet drawer-offset-val num${offset !== 0 ? " is-on" : ""}`}
+            onClick={() => onResetOffset?.()}
+            aria-label={`歌词偏移 ${offset.toFixed(1)} 秒，点击归零`}
+            title="点击归零"
+          >
+            歌词偏移 {offset > 0 ? `+${offset.toFixed(1)}` : offset.toFixed(1)}s
+          </button>
+          <button
+            type="button"
+            className="btn-quiet drawer-offset-btn"
+            onClick={() => onAdjustOffset(0.5)}
+            aria-label="歌词延后 0.5 秒"
+            title="歌词延后 0.5 秒"
+          >
+            +0.5s
+          </button>
+        </div>
+      )}
       <div className="drawer-body">{body}</div>
     </aside>
   );

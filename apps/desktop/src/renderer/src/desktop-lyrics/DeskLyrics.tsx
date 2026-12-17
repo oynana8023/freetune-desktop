@@ -127,6 +127,7 @@ export function DeskLyrics() {
           <span className="dlw-cur" style={{ "--p": progress } as CSSProperties}>
             {currentLine?.text ?? ""}
           </span>
+          {currentLine?.trans && <span className="dlw-trans">{currentLine.trans}</span>}
         </div>
         <p className="dlw-next">{nextLine?.text ?? "\u00a0"}</p>
       </>

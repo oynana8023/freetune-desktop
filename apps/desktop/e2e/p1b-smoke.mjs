@@ -179,7 +179,7 @@ try {
   log("default --bg:", await cssVar("--bg"), "| skin id:", await win.evaluate(() => document.documentElement.dataset.skin));
   await win.click('.sidebar .side-item:has-text("外观")');
   await win.waitForSelector(".appearance-page", { timeout: 5000 });
-  log("skins default:", await win.locator(".skin-card").count(), "| name:", (await win.locator(".skin-card-name").first().innerText()).trim());
+  log("skins default:", await win.locator(".skin-side-item").count(), "| name:", (await win.locator(".skin-side-item .skin-side-name").first().innerText()).trim());
   await win.screenshot({ path: path.join(shots, "20-appearance-default.png") });
 
   // ---- 2. 校验拒绝危险字段 ----
@@ -204,12 +204,12 @@ try {
     return ["scheme", "cover-shape", "vinyl-spin", "progress-style", "lyrics-align", "lyrics-highlight", "motion"].map((k) => `${k}=${a?.getAttribute(`data-${k}`)}`).join(" ");
   });
   log("attrs:", attrs);
-  log("wallpaper layer:", await win.locator(".skin-wallpaper").count(), "| cards:", await win.locator(".skin-card").count(), "| active:", (await win.locator(".skin-card.is-active .skin-card-name").innerText()).trim());
+  log("wallpaper layer:", await win.locator(".skin-wallpaper").count(), "| cards:", await win.locator(".skin-side-item").count(), "| active:", (await win.locator(".skin-side-item.is-active .skin-side-name").innerText()).trim());
   log("settings activeSkin:", readSettings().activeSkin);
   await win.screenshot({ path: path.join(shots, "21-appearance-night.png") });
 
   // ---- 4. 应用按钮切换 ----
-  await win.click('.skin-card:has-text("晨雾") button[aria-label="应用皮肤 晨雾"]');
+  await win.click('.skin-side-item:has-text("晨雾")');
   await win.waitForFunction(() => document.querySelector(".app")?.getAttribute("data-cover-shape") === "card", null, { timeout: 5000 });
   log("back to morning-fog --bg:", await cssVar("--bg"), "| --on-accent:", await cssVar("--on-accent"), "| activeSkin:", readSettings().activeSkin, "| wallpaper:", await win.locator(".skin-wallpaper").count());
   const toastContrast = async () => {
@@ -222,7 +222,7 @@ try {
     return st;
   };
   log("toast (light scheme):", await toastContrast());
-  await win.click('.skin-card:has-text("夜航") button[aria-label="应用皮肤 夜航"]');
+  await win.click('.skin-side-item:has-text("夜航")');
   await win.waitForFunction(() => document.querySelector(".app")?.getAttribute("data-cover-shape") === "circle", null, { timeout: 5000 });
   log("toast (dark scheme):", await toastContrast());
   log("re-apply night-sail, activeSkin:", readSettings().activeSkin);
@@ -325,8 +325,11 @@ try {
   // 拖动位置保存（Playwright 可直接 evaluate 设置窗口位置？通过 moved 事件验证 bounds 持久化）
   // 关闭桌面歌词
   await lyricWin.hover(".dlw-box");
-  await lyricWin.click('.dlw-ctrl button[aria-label="关闭桌面歌词"]');
-  await lyricWin.waitForEvent("close", { timeout: 5000 }).catch(() => {});
+  await lyricWin
+    .locator('.dlw-ctrl button[aria-label="关闭桌面歌词"]')
+    .evaluate((el) => el.click())
+    .catch(() => {});
+  await win.waitForFunction(() => document.querySelector('.stage .stage-imm-btn[aria-label="桌面歌词"]')?.getAttribute("aria-pressed") !== "true", null, { timeout: 5000 }).catch(() => {});
   await win.waitForTimeout(500);
   lyricWin = null;
   log("windows after close:", app.windows().length, "| btn pressed:", await win.locator('.stage .stage-imm-btn[aria-label="桌面歌词"]').getAttribute("aria-pressed"), "| prefs.open:", readSettings().desktopLyrics.open);
@@ -337,9 +340,10 @@ try {
   // ---- 7. 删除自装皮肤 → 回落晨雾 ----
   await win.click('.sidebar .side-item:has-text("外观")');
   await win.waitForSelector(".appearance-page", { timeout: 5000 });
-  await win.click('button[aria-label="删除皮肤 夜航"]');
-  await win.waitForFunction(() => document.querySelectorAll(".skin-card").length === 2, null, { timeout: 5000 });
-  log("after delete -> cards:", await win.locator(".skin-card").count(), "| --bg:", await cssVar("--bg"), "| activeSkin:", readSettings().activeSkin);
+  await win.click('.skin-current-actions button:has-text("删除")');
+  await win.click('.skin-current-actions button:has-text("再点一次确认")');
+  await win.waitForFunction(() => document.querySelectorAll(".skin-side-item").length === 2, null, { timeout: 5000 });
+  log("after delete -> cards:", await win.locator(".skin-side-item").count(), "| --bg:", await cssVar("--bg"), "| activeSkin:", readSettings().activeSkin);
 
   // ---- 8. 模拟双击 .fskin（第二实例带文件参数启动） ----
   const electronBin = path.join(repo, "node_modules/electron/dist/electron.exe");
@@ -367,7 +371,7 @@ try {
     await win.waitForTimeout(250);
   }
   await win.waitForTimeout(400);
-  log("argv install -> dark:", dark, "| activeSkin:", readSettings().activeSkin, "| cards:", await win.locator(".skin-card").count());
+  log("argv install -> dark:", dark, "| activeSkin:", readSettings().activeSkin, "| cards:", await win.locator(".skin-side-item").count());
   await win.screenshot({ path: path.join(shots, "27-appearance-argv-installed.png") });
 
   // 收尾：删掉测试皮肤，恢复晨雾

@@ -3,8 +3,7 @@ import { X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
 import { fmtTime } from "../format";
-
-const PREFERRED = ["kg-lite", "ne-source", "qq-source", "kg-source"];
+import { sortByPreferred } from "../normalize";
 
 interface Props {
   plugins: PluginMeta[];
@@ -34,11 +33,7 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const importers = (() => {
-    const ready = plugins.filter((p) => !p.failed && p.capabilities.includes("import"));
-    const ordered = PREFERRED.map((id) => ready.find((p) => p.platform === id)).filter(Boolean) as PluginMeta[];
-    return [...ordered, ...ready.filter((p) => !ordered.includes(p))];
-  })();
+  const importers = sortByPreferred(plugins.filter((p) => !p.failed && p.capabilities.includes("import")));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

@@ -6955,3 +6955,315 @@ html[data-reduce-motion="true"] *::after {
   font-size: 12px;
   color: var(--text-secondary);
 }
+
+/* ============================================================
+   v0.4.4：队列管理 / 睡眠定时 / 歌词偏移与译文 / 本地与歌单 / 报告分享 / 设置导航 / 自适应列数
+   ============================================================ */
+
+/* 队列：拖拽行 + 行内操作 */
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-instant) var(--ease);
+  cursor: default;
+}
+
+.queue-row:hover {
+  background: var(--hover);
+}
+
+.queue-row.is-dragging {
+  opacity: 0.45;
+}
+
+.queue-row.is-drag-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.queue-row .queue-item {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.queue-row .queue-item:hover {
+  background: transparent;
+}
+
+.queue-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 52px;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.queue-row:active .queue-drag {
+  cursor: grabbing;
+}
+
+.queue-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0;
+  padding-right: 2px;
+}
+
+.queue-act {
+  width: 26px;
+  height: 26px;
+  opacity: 0.65;
+}
+
+.queue-row:hover .queue-act,
+.queue-act:focus-visible {
+  opacity: 1;
+}
+
+.queue-act.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+/* 详情页加载更多失败提示 */
+.sec-more-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.sec-more-error .state-actions {
+  gap: 8px;
+}
+
+/* 歌词偏移（舞台） */
+.stage-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.stage-offset-btn,
+.stage-offset-val {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.stage-offset-btn:hover,
+.stage-offset-val:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.stage-offset-val.is-on {
+  color: var(--accent-text);
+  font-weight: 600;
+  background: var(--accent-tint);
+}
+
+/* 歌词偏移（抽屉） */
+.drawer-offset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-offset-btn,
+.drawer-offset-val {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.drawer-offset-btn:hover,
+.drawer-offset-val:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.drawer-offset-val.is-on {
+  color: var(--accent-text);
+  font-weight: 600;
+  background: var(--accent-tint);
+}
+
+/* 歌词译文（抽屉） */
+.lyric-line-text {
+  display: block;
+}
+
+.lyric-line-trans {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.lyric-line.is-current .lyric-line-trans {
+  color: var(--text-secondary);
+}
+
+/* 睡眠定时菜单 */
+.stage-sleep-menu {
+  min-width: 168px;
+}
+
+.stage-sleep-state {
+  margin: 0;
+  padding: 6px 10px 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* 音乐库：本地扫描 / 歌单导入导出 */
+.lib-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.lib-actions .lib-clear {
+  margin-left: 0;
+}
+
+.playlist-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 听歌报告：导出分享图 */
+.report-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 20px;
+}
+
+.report-tools .report-ranges {
+  margin-bottom: 0;
+}
+
+.report-export {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+}
+
+.report-export-note {
+  margin: -8px 0 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 设置页分组锚点导航 */
+.settings-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 -8px 4px;
+  padding: 10px 8px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-nav-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.settings-nav-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.settings-nav-btn.is-active {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.settings-sec {
+  scroll-margin-top: 52px;
+}
+
+@media (max-width: 1179px) {
+  .content {
+    padding: 24px;
+  }
+}
+
+/* 外观：字体移除二次确认 */
+.skin-font-chip.is-confirming {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.skin-font-del.is-confirming,
+.skin-font-chip.is-confirming .skin-font-del {
+  color: var(--on-accent);
+}
+
+/* 1024 左右：心情 2 列 / 榜单 2 列 / 推荐 3 列，避免卡片被挤窄 */
+@media (max-width: 1179px) {
+  .mood-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rank-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1060px) {
+  .discover-recs .media-grid,
+  .free-listen .discover-recs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

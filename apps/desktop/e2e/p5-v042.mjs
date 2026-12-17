@@ -184,6 +184,7 @@ try {
   );
   expect(Boolean(httpEntry) && httpEntry.sha256 === httpDemoSha, "下载插件 sha256 与清单一致");
   await win.click('.pc-card:has-text("HTTP 音源") .pc-act:has-text("卸载")');
+  await win.click('.pc-card:has-text("HTTP 音源") .pc-act:has-text("再点一次确认")');
   await win.waitForFunction(
     () => ![...document.querySelectorAll(".pc-card")].some((el) => (el.textContent || "").includes("HTTP 音源")),
     null,
@@ -250,6 +251,7 @@ try {
 
   /* ---- 4. 卸载本地插件，清理文件与记录 ---- */
   await win.click('.pc-card:has-text("本地测试音源") .pc-act:has-text("卸载")');
+  await win.click('.pc-card:has-text("本地测试音源") .pc-act:has-text("再点一次确认")');
   await win.waitForFunction(
     () => ![...document.querySelectorAll(".pc-card")].some((el) => (el.textContent || "").includes("本地测试音源")),
     null,

@@ -97,6 +97,17 @@ button:disabled {
   -webkit-text-fill-color: transparent;
 }
 
+.dlw-trans {
+  display: block;
+  margin-top: 2px;
+  font-size: calc(var(--dlw-font, 28px) * 0.44);
+  line-height: 1.35;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dlw-cur.is-plain {
   background-image: none;
   color: var(--text);

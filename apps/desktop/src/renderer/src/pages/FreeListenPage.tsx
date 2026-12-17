@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { RefreshCw, Search, X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
-import { platformOf, type DetailTarget } from "../normalize";
+import { normText, pickPreferred, platformOf, sortByPreferred, type DetailTarget } from "../normalize";
 import { ChipBar } from "../components/ChipBar";
 import { MediaCard } from "../components/MediaCard";
 import { SongRow } from "../components/SongRow";
@@ -15,8 +15,6 @@ interface Props {
   onToggleFavorite: (item: MusicItem) => void;
   onOpenDetail: (target: DetailTarget) => void;
 }
-
-const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 
 interface Category {
   id: string;
@@ -37,10 +35,7 @@ const CATEGORIES: Category[] = [
 
 const TOP_N = 20;
 
-const keyNorm = (s: unknown) =>
-  String(s ?? "")
-    .toLowerCase()
-    .replace(/[\s\-_·.,，。!！?？'"“”‘’()（）[\]【】]/g, "");
+const keyNorm = normText;
 
 function isFree(item: MusicItem): boolean {
   return Boolean(item && item.payType !== 1);
@@ -48,11 +43,7 @@ function isFree(item: MusicItem): boolean {
 
 function orderedPlatforms(plugins: PluginMeta[]): PluginMeta[] {
   const capable = plugins.filter((p) => !p.failed && p.capabilities.includes("search"));
-  return [...capable].sort((a, b) => {
-    const ia = PREFERRED.indexOf(a.platform);
-    const ib = PREFERRED.indexOf(b.platform);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
+  return sortByPreferred(capable);
 }
 
 function trackKey(it: MusicItem): string {
@@ -104,8 +95,7 @@ async function collectFree(platforms: PluginMeta[], queries: string[], limit: nu
 
 function pickRecPlatform(plugins: PluginMeta[]): string {
   const capable = plugins.filter((p) => !p.failed && p.capabilities.includes("sheet"));
-  const hit = PREFERRED.map((p) => capable.find((x) => x.platform === p)).find(Boolean);
-  return hit?.platform ?? capable[0]?.platform ?? "";
+  return pickPreferred(capable)?.platform ?? "";
 }
 
 /** 免费听独立页：仅免费可播；分类 chip + 专区内搜索 + 免费精选歌单 + 免费单曲 Top20 */
@@ -121,6 +111,7 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
 
   const [playlists, setPlaylists] = useState<{ platform: string; item: Record<string, unknown> }[]>([]);
   const [plLoading, setPlLoading] = useState(false);
+  const [plError, setPlError] = useState<string | null>(null);
   const [plReload, setPlReload] = useState(0);
 
   const [input, setInput] = useState("");
@@ -178,10 +169,12 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
     if (submitted) return;
     if (!recPlatform) {
       setPlaylists([]);
+      setPlError(null);
       return;
     }
     let cancelled = false;
     setPlLoading(true);
+    setPlError(null);
     void (async () => {
       try {
         const tags = unwrap(await window.freetune.plugins.recommendTags(recPlatform));
@@ -196,8 +189,11 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
         const res = unwrap(await window.freetune.plugins.recommendPlaylists(recPlatform, tag, 1));
         const list = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
         if (!cancelled) setPlaylists(list.slice(0, 6).map((item) => ({ platform: recPlatform, item })));
-      } catch {
-        if (!cancelled) setPlaylists([]);
+      } catch (e) {
+        if (!cancelled) {
+          setPlaylists([]);
+          setPlError(errMessage(e) || "免费歌单加载失败，检查网络后重试");
+        }
       } finally {
         if (!cancelled) setPlLoading(false);
       }
@@ -417,6 +413,14 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
                     onOpen={() => onOpenDetail({ kind: "playlist", platform: pl.platform, item: pl.item })}
                   />
                 ))}
+              </div>
+            ) : plError ? (
+              <div className="free-state is-error" role="alert">
+                <p>{plError}</p>
+                <button type="button" className="btn-quiet" onClick={() => setPlReload((n) => n + 1)}>
+                  <RefreshCw size={14} strokeWidth={1.5} aria-hidden />
+                  重试
+                </button>
               </div>
             ) : (
               <p className="free-state-inline">暂时没有可选歌单</p>

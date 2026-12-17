@@ -20,10 +20,11 @@ import type {
 } from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
-import { normalizeLyric, parseCredits, type LyricCredit, type LyricLine } from "./lrc";
-import { cacheAudioUrl } from "./media";
+import { normalizeLyric, alignTranslations, parseCredits, type LyricCredit, type LyricLine } from "./lrc";
+import { cacheAudioUrl, coverSrc } from "./media";
 import { applyAppearancePrefs, applyCustomFonts, applySkinVariables, lyricTheme } from "./skin";
-import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
+import { fmtTime } from "./format";
+import { normText, pluginHas, type DetailTarget, type MvRequest } from "./normalize";
 import {
   capKey,
   capOptions,
@@ -59,6 +60,82 @@ const QUALITY_KEY = "ft.quality";
 const VOLUME_KEY = "ft.volume";
 const SHUFFLE_KEY = "ft.shuffle";
 const REPEAT_KEY = "ft.repeat";
+const LYRIC_OFFSET_KEY = "ft.lyricOffset";
+const RESUME_KEY = "ft.resume.v1";
+const RESUME_MAX_AGE = 30 * 24 * 3600 * 1000;
+const RESUME_MAX_ENTRIES = 200;
+
+interface ResumeEntry {
+  t: number;
+  d: number;
+  at: number;
+}
+
+let resumeCache: Record<string, ResumeEntry> | null = null;
+
+function resumeStore(): Record<string, ResumeEntry> {
+  if (resumeCache) return resumeCache;
+  const out: Record<string, ResumeEntry> = {};
+  try {
+    const raw = JSON.parse(readPref(RESUME_KEY) || "{}") as unknown;
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (!v || typeof v !== "object") continue;
+        const r = v as Record<string, unknown>;
+        const t = Number(r.t);
+        const d = Number(r.d);
+        const at = Number(r.at);
+        if (Number.isFinite(t) && t >= 5 && Number.isFinite(at)) {
+          out[k] = { t, d: Number.isFinite(d) ? Math.max(0, d) : 0, at };
+        }
+      }
+    }
+  } catch {
+    // 损坏的续播记录当作空
+  }
+  resumeCache = out;
+  return out;
+}
+
+function getResumeSeconds(key: string): number {
+  const entry = resumeStore()[key];
+  if (!entry) return 0;
+  if (Date.now() - entry.at > RESUME_MAX_AGE) return 0;
+  if (entry.d > 0 && entry.t >= entry.d - 5) return 0;
+  return entry.t;
+}
+
+function saveResumeEntry(key: string, t: number, d: number): void {
+  if (!key) return;
+  const store = resumeStore();
+  if (!Number.isFinite(t) || t < 5) return;
+  if (d > 0 && t >= d - 3) {
+    clearResumeEntry(key);
+    return;
+  }
+  store[key] = { t: Math.round(t * 10) / 10, d: Math.round((Number.isFinite(d) ? d : 0) * 10) / 10, at: Date.now() };
+  const keys = Object.keys(store);
+  if (keys.length > RESUME_MAX_ENTRIES) {
+    keys.sort((a, b) => store[a].at - store[b].at);
+    for (const old of keys.slice(0, keys.length - RESUME_MAX_ENTRIES)) delete store[old];
+  }
+  persistPref(RESUME_KEY, JSON.stringify(store));
+}
+
+function clearResumeEntry(key: string): void {
+  const store = resumeStore();
+  if (!(key in store)) return;
+  delete store[key];
+  persistPref(RESUME_KEY, JSON.stringify(store));
+}
+
+/** 听满阈值才计入听歌报告：最长 15 秒，或半首歌，至少 3 秒 */
+function statsThreshold(durationSec: number): number {
+  if (Number.isFinite(durationSec) && durationSec > 0) return Math.min(15, Math.max(3, durationSec * 0.5));
+  return 15;
+}
+
+type SleepState = { mode: "time"; endAt: number } | { mode: "afterCurrent" } | null;
 
 function persistPref(key: string, value: string): void {
   try {
@@ -587,6 +664,41 @@ export default function App() {
     [applyLibrary, toast]
   );
 
+  const scanLocalFolder = useCallback(async () => {
+    try {
+      const lib = unwrap(await window.freetune.library.pickLocalFolder());
+      if (!lib) return;
+      applyLibrary(lib);
+      toast(`已扫描文件夹，本地音乐共 ${lib.localTracks.length} 首`);
+    } catch (e) {
+      toast(`扫描文件夹失败：${errMessage(e)}`);
+    }
+  }, [applyLibrary, toast]);
+
+  const exportPlaylist = useCallback(
+    async (id: string, format: "m3u" | "json") => {
+      try {
+        const res = unwrap(await window.freetune.library.exportPlaylist(id, format));
+        if (!res.saved) return;
+        toast(`歌单已导出：${res.path ?? ""}`);
+      } catch (e) {
+        toast(`导出歌单失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
+
+  const importPlaylist = useCallback(async () => {
+    try {
+      const res = unwrap(await window.freetune.library.importPlaylist());
+      if (!res) return;
+      applyLibrary(res.library);
+      toast(`已导入歌单「${res.name}」· ${res.count} 首`);
+    } catch (e) {
+      toast(`导入歌单失败：${errMessage(e)}`);
+    }
+  }, [applyLibrary, toast]);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -710,6 +822,8 @@ export default function App() {
     }
   });
   const [qualityActual, setQualityActual] = useState<QualityTier>("high");
+  const [sleep, setSleep] = useState<SleepState>(null);
+  const [sleepNow, setSleepNow] = useState(() => Date.now());
   const currentItem = currentIndex >= 0 ? (queue[currentIndex] ?? null) : null;
   const currentTimeRef = useRef(0);
   const qualityPrefRef = useRef(qualityPref);
@@ -721,23 +835,35 @@ export default function App() {
   const shuffleRef = useRef(shuffle);
   const repeatRef = useRef(repeat);
   const volumeRef = useRef(volume);
+  const sleepRef = useRef<SleepState>(sleep);
+  const durationRef = useRef(0);
+  const statsSessionRef = useRef<{
+    key: string;
+    item: MusicItem;
+    listened: number;
+    recorded: boolean;
+    lastTime: number;
+  } | null>(null);
+  const resumeLastSaveRef = useRef(0);
   queueRef.current = queue;
   indexRef.current = currentIndex;
   shuffleRef.current = shuffle;
   repeatRef.current = repeat;
   volumeRef.current = volume;
+  sleepRef.current = sleep;
+  durationRef.current = duration;
 
   const hlsRef = useRef<{ destroy: () => void } | null>(null);
   const switchingSourceRef = useRef(false);
   const loadingStreamRef = useRef(false);
 
   /** 在其它可搜索音源里找同名歌曲，用于「换个源试试」与失败自动回退 */
-  const findAltSource = useCallback(
+      const findAltSource = useCallback(
     async (item: MusicItem): Promise<{ item: MusicItem; pluginName: string } | null> => {
       if (item.platform === "local") return null;
       const query = `${item.title} ${item.artist}`.trim();
       if (!query) return null;
-      const norm = (s: string) => s.toLowerCase().replace(/[\s\-_()（）·.,，、'"]/g, "");
+      const norm = normText;
       const want = norm(item.title);
       if (!want) return null;
       const candidates = readyPlugins.filter((p) => p.platform !== item.platform && p.capabilities.includes("search"));
@@ -789,7 +915,17 @@ export default function App() {
         raw === "super" ? "super" : raw === "high" ? "high" : raw === "standard" || raw === "low" ? "standard" : wantQuality;
       const rank: Record<QualityTier, number> = { standard: 1, high: 2, super: 3 };
       let touched = false;
-      const resumeAt = opts?.keepTime ? currentTimeRef.current : 0;
+      const itemKey = `${item.platform}:${item.id}`;
+      const keepTime = Boolean(opts?.keepTime);
+      let resumeAt = keepTime ? currentTimeRef.current : 0;
+      let resumedFromSaved = false;
+      if (!keepTime) {
+        const saved = getResumeSeconds(itemKey);
+        if (saved > 0) {
+          resumeAt = saved;
+          resumedFromSaved = true;
+        }
+      }
       try {
         const audio = audioRef.current;
         if (!audio) return;
@@ -862,8 +998,17 @@ export default function App() {
         }
         setQueue(list);
         setCurrentIndex(idx);
-        setCurrentTime(opts?.keepTime ? resumeAt : 0);
-        if (!opts?.keepTime) currentTimeRef.current = 0;
+        setCurrentTime(resumeAt);
+        currentTimeRef.current = resumeAt;
+        const prevSession = statsSessionRef.current;
+        if (!prevSession || prevSession.key !== itemKey || !keepTime) {
+          statsSessionRef.current = { key: itemKey, item, listened: 0, recorded: false, lastTime: resumeAt };
+        } else {
+          prevSession.item = item;
+          prevSession.lastTime = resumeAt;
+        }
+        resumeLastSaveRef.current = resumeAt;
+        if (resumedFromSaved) toast(`已续播至 ${fmtTime(resumeAt)}`);
         if (!isLocal) {
           setQualityActual(actual);
           if (opts?.explicitQuality) {
@@ -879,9 +1024,6 @@ export default function App() {
           .then((r) => {
             if (r.ok) applyLibrary(r.data);
           })
-          .catch(() => {});
-        void window.freetune.stats
-          .record(item)
           .catch(() => {});
       } catch (e) {
         loadingStreamRef.current = false;
@@ -970,6 +1112,7 @@ export default function App() {
   const fallbackApiRef = useRef<{ find: typeof findAltSource; play: typeof playAt } | null>(null);
   fallbackApiRef.current = { find: findAltSource, play: playAt };
   const audioErrorTriedRef = useRef<Set<string>>(new Set());
+  const localMetaUpdatedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     persistPref(VOLUME_KEY, String(Math.round(volume * 100) / 100));
@@ -987,15 +1130,73 @@ export default function App() {
     audio.volume = volumeRef.current;
     audioRef.current = audio;
     const onTime = () => {
-      currentTimeRef.current = audio.currentTime;
-      setCurrentTime(audio.currentTime);
+      const t = audio.currentTime;
+      currentTimeRef.current = t;
+      setCurrentTime(t);
+      const session = statsSessionRef.current;
+      if (!session) return;
+      const delta = t - session.lastTime;
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : session.item.duration || 0;
+      if (!session.recorded) {
+        if (delta > 0 && delta <= 1.5) session.listened += delta;
+        if (session.listened >= statsThreshold(dur)) {
+          session.recorded = true;
+          void window.freetune.stats.record(session.item).catch(() => {});
+        }
+      }
+      session.lastTime = t;
+      if (t >= 5 && t - resumeLastSaveRef.current >= 5) {
+        resumeLastSaveRef.current = t;
+        if (!dur || t < dur - 3) saveResumeEntry(session.key, t, dur);
+      }
     };
     const onMeta = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
+      const cur = queueRef.current[indexRef.current];
+      if (
+        cur &&
+        cur.platform === "local" &&
+        Number.isFinite(audio.duration) &&
+        audio.duration > 0 &&
+        !cur.duration &&
+        !localMetaUpdatedRef.current.has(cur.id)
+      ) {
+        localMetaUpdatedRef.current.add(cur.id);
+        void window.freetune.library
+          .updateLocalMeta(cur, { duration: audio.duration })
+          .then((r) => {
+            if (r.ok) applyLibrary(r.data);
+          })
+          .catch(() => {});
+      }
     };
     const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPause = () => {
+      setPlaying(false);
+      const session = statsSessionRef.current;
+      if (session && audio.currentTime >= 5) {
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : session.item.duration || 0;
+        if (!dur || audio.currentTime < dur - 3) {
+          resumeLastSaveRef.current = audio.currentTime;
+          saveResumeEntry(session.key, audio.currentTime, dur);
+        }
+      }
+    };
     const onEnded = () => {
+      const session = statsSessionRef.current;
+      if (session) {
+        if (!session.recorded) {
+          session.recorded = true;
+          void window.freetune.stats.record(session.item).catch(() => {});
+        }
+        clearResumeEntry(session.key);
+      }
+      if (sleepRef.current?.mode === "afterCurrent") {
+        setSleep(null);
+        sleepRef.current = null;
+        setPlaying(false);
+        return;
+      }
       const list = queueRef.current;
       const cur = indexRef.current;
       if (!list.length) {
@@ -1079,7 +1280,7 @@ export default function App() {
       audio.load();
       if (audioRef.current === audio) audioRef.current = null;
     };
-  }, [toast]);
+  }, [toast, applyLibrary]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = Math.min(1, Math.max(0, volume));
@@ -1119,15 +1320,166 @@ export default function App() {
     const audio = audioRef.current;
     if (audio) audio.currentTime = sec;
     setCurrentTime(sec);
+    currentTimeRef.current = sec;
+    if (statsSessionRef.current) statsSessionRef.current.lastTime = sec;
   }, []);
 
-  // 托盘菜单与全局快捷键（主进程广播 ft:app:action）
-  const actionRef = useRef<{ toggle: () => void; prev: () => void; next: () => void }>({
+  // 睡眠定时：倒计时到点暂停播放；「播完当前」在 onEnded 里处理
+  useEffect(() => {
+    if (!sleep || sleep.mode !== "time") return;
+    const tick = () => {
+      const now = Date.now();
+      setSleepNow(now);
+      if (now >= sleep.endAt) {
+        const audio = audioRef.current;
+        if (audio && !audio.paused) audio.pause();
+        setSleep(null);
+        toast("睡眠定时已到，已暂停播放");
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [sleep, toast]);
+
+  const setSleepTimer = useCallback((minutes: number | "after" | null) => {
+    if (minutes === null) {
+      setSleep(null);
+      sleepRef.current = null;
+      toast("已关闭睡眠定时");
+      return;
+    }
+    if (minutes === "after") {
+      const next: SleepState = { mode: "afterCurrent" };
+      setSleep(next);
+      sleepRef.current = next;
+      toast("播完当前这首后暂停");
+      return;
+    }
+    const mins = Math.max(1, Math.round(minutes));
+    const next: SleepState = { mode: "time", endAt: Date.now() + mins * 60 * 1000 };
+    setSleep(next);
+    sleepRef.current = next;
+    setSleepNow(Date.now());
+    toast(`已设置 ${mins} 分钟后暂停播放`);
+  }, [toast]);
+
+  // 播放队列：移出、拖拽排序、下一首播放
+  const queueRemove = useCallback((index: number) => {
+    const list = queueRef.current;
+    const cur = indexRef.current;
+    if (index < 0 || index >= list.length) return;
+    const next = list.filter((_, i) => i !== index);
+    if (!next.length) {
+      playTokenRef.current += 1;
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      }
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+      statsSessionRef.current = null;
+      queueRef.current = [];
+      indexRef.current = -1;
+      setQueue([]);
+      setCurrentIndex(-1);
+      setPlaying(false);
+      setCurrentTime(0);
+      currentTimeRef.current = 0;
+      setDuration(0);
+      return;
+    }
+    if (index === cur) {
+      const target = Math.min(index, next.length - 1);
+      queueRef.current = next;
+      setQueue(next);
+      void playAtRef.current(next, target);
+      return;
+    }
+    const nextCur = index < cur ? cur - 1 : cur;
+    queueRef.current = next;
+    indexRef.current = nextCur;
+    setQueue(next);
+    setCurrentIndex(nextCur);
+  }, []);
+
+  const queueMove = useCallback((from: number, to: number) => {
+    const list = queueRef.current;
+    const cur = indexRef.current;
+    if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) return;
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    let nextCur = cur;
+    if (cur === from) nextCur = to;
+    else if (from < cur && to >= cur) nextCur = cur - 1;
+    else if (from > cur && to <= cur) nextCur = cur + 1;
+    queueRef.current = next;
+    indexRef.current = nextCur;
+    setQueue(next);
+    setCurrentIndex(nextCur);
+  }, []);
+
+  const queuePlayNext = useCallback(
+    (index: number) => {
+      const list = queueRef.current;
+      const cur = indexRef.current;
+      if (index < 0 || index >= list.length || cur < 0) return;
+      if (index === cur) {
+        toast("这首正在播放");
+        return;
+      }
+      const item = list[index];
+      const rest = list.filter((_, i) => i !== index);
+      const curAfterRemove = cur > index ? cur - 1 : cur;
+      const insertAt = Math.min(curAfterRemove + 1, rest.length);
+      const next = [...rest.slice(0, insertAt), item, ...rest.slice(insertAt)];
+      queueRef.current = next;
+      indexRef.current = curAfterRemove;
+      setQueue(next);
+      setCurrentIndex(curAfterRemove);
+      toast(`下一首播放：${item.title}`);
+    },
+    [toast]
+  );
+
+  // 托盘菜单、全局快捷键与系统媒体控制（主进程广播 ft:app:action）
+  const actionRef = useRef<{
+    toggle: () => void;
+    prev: () => void;
+    next: () => void;
+    play: () => void;
+    pause: () => void;
+    seekTo: (sec: number) => void;
+    seekBy: (delta: number) => void;
+  }>({
     toggle: () => {},
     prev: () => {},
     next: () => {},
+    play: () => {},
+    pause: () => {},
+    seekTo: () => {},
+    seekBy: () => {},
   });
-  actionRef.current = { toggle: togglePlay, prev: () => step(-1), next: () => step(1) };
+  actionRef.current = {
+    toggle: togglePlay,
+    prev: () => step(-1),
+    next: () => step(1),
+    play: () => {
+      const a = audioRef.current;
+      if (a && a.src && a.paused) void a.play().catch(() => {});
+    },
+    pause: () => audioRef.current?.pause(),
+    seekTo: seek,
+    seekBy: (delta: number) => {
+      const a = audioRef.current;
+      if (!a) return;
+      const max = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : durationRef.current || 0;
+      const target = Math.max(0, a.currentTime + delta);
+      seek(max > 0 ? Math.min(max, target) : target);
+    },
+  };
   useEffect(() => {
     return window.freetune.app.onAction((action) => {
       if (action === "toggle-play") actionRef.current.toggle();
@@ -1135,6 +1487,72 @@ export default function App() {
       else if (action === "next") actionRef.current.next();
     });
   }, []);
+
+  // 系统媒体控制中心（Windows SMTC / 媒体键）
+  useEffect(() => {
+    const ms = navigator.mediaSession;
+    if (!ms) return;
+    const safe = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // 个别动作在当前环境不可用
+      }
+    };
+    safe("play", () => actionRef.current.play());
+    safe("pause", () => actionRef.current.pause());
+    safe("stop", () => actionRef.current.pause());
+    safe("nexttrack", () => actionRef.current.next());
+    safe("previoustrack", () => actionRef.current.prev());
+    safe("seekto", (d) => {
+      if (typeof d.seekTime === "number") actionRef.current.seekTo(d.seekTime);
+    });
+    safe("seekbackward", (d) => actionRef.current.seekBy(-(d.seekOffset ?? 10)));
+    safe("seekforward", (d) => actionRef.current.seekBy(d.seekOffset ?? 10));
+    return () => {
+      for (const a of ["play", "pause", "stop", "nexttrack", "previoustrack", "seekto", "seekbackward", "seekforward"] as MediaSessionAction[]) {
+        safe(a, null);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const ms = navigator.mediaSession;
+    if (!ms) return;
+    try {
+      if (!currentItem) {
+        ms.metadata = null;
+        ms.playbackState = "none";
+        return;
+      }
+      const artworkUrl = currentItem.artwork ? coverSrc(currentItem.artwork) : "";
+      ms.metadata = new MediaMetadata({
+        title: currentItem.title || "未知歌曲",
+        artist: currentItem.artist || "未知歌手",
+        album: currentItem.album || "",
+        artwork: artworkUrl ? [{ src: artworkUrl, sizes: "512x512" }] : [],
+      });
+      ms.playbackState = playing ? "playing" : "paused";
+      const dur = Number.isFinite(duration) && duration > 0 ? duration : currentItem.duration || 0;
+      if (dur > 0 && Number.isFinite(currentTime) && currentTime >= 0 && currentTime <= dur) {
+        ms.setPositionState({
+          duration: dur,
+          playbackRate: audioRef.current?.playbackRate || 1,
+          position: Math.min(currentTime, dur),
+        });
+      }
+    } catch {
+      // MediaSession 元数据设置失败不影响播放
+    }
+  }, [currentItem, playing, currentTime, duration]);
+
+  // 托盘显示当前曲目
+  useEffect(() => {
+    window.freetune.app.setNowPlaying(
+      currentItem ? { title: currentItem.title, artist: currentItem.artist, playing } : null
+    );
+  }, [currentItem, playing]);
+  useEffect(() => () => window.freetune.app.setNowPlaying(null), []);
 
   // ---- 歌词与抽屉 ----
   const [lyricOpen, setLyricOpen] = useState(false);
@@ -1146,6 +1564,19 @@ export default function App() {
   const [lyricLines, setLyricLines] = useState<LyricLine[]>([]);
   const [lyricTrans, setLyricTrans] = useState<LyricLine[]>([]);
   const [lyricCredits, setLyricCredits] = useState<LyricCredit[]>([]);
+  const [lyricOffset, setLyricOffset] = useState<number>(() => {
+    const raw = readPref(LYRIC_OFFSET_KEY);
+    const n = Number(raw);
+    return raw !== "" && Number.isFinite(n) ? Math.max(-10, Math.min(10, n)) : 0;
+  });
+  const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
+  useEffect(() => {
+    persistPref(LYRIC_OFFSET_KEY, String(lyricOffset));
+  }, [lyricOffset]);
+  const adjustLyricOffset = useCallback((delta: number) => {
+    setLyricOffset((v) => Math.max(-10, Math.min(10, Math.round((v + delta) * 10) / 10)));
+  }, []);
+  const resetLyricOffset = useCallback(() => setLyricOffset(0), []);
   const [switchingSource, setSwitchingSource] = useState(false);
   // 逐能力换源：按 曲目+能力 记在会话内，换歌不串
   const [capOverrides, setCapOverrides] = useState<Record<string, CapOverride>>({});
@@ -1387,18 +1818,21 @@ export default function App() {
     };
   }, [currentItem, lyricOverride, lyricFetchPlatform, lyricFetchItem, authVersion]);
 
-  // 桌面歌词悬窗状态同步（歌词、进度、主题）
+  // 桌面歌词悬窗状态同步（歌词、译文、进度、主题；正值偏移 = 歌词延后显示）
   useEffect(() => {
     const state: DesktopLyricsState = {
       title: currentItem?.title ?? "",
       artist: currentItem?.artist ?? "",
-      lines: lyricLines,
-      currentTime,
+      lines: lyricLines.map((line, i) => {
+        const tr = transAligned[i];
+        return tr && tr.text ? { time: line.time, text: line.text, trans: tr.text } : { time: line.time, text: line.text };
+      }),
+      currentTime: Math.max(0, currentTime - lyricOffset),
       playing,
       theme: skin ? lyricTheme(skin) : {},
     };
     window.freetune.lyricWin.pushState(state);
-  }, [currentItem, lyricLines, currentTime, playing, skin]);
+  }, [currentItem, lyricLines, transAligned, currentTime, lyricOffset, playing, skin]);
 
   const currentSourceName = useMemo(() => {
     if (!currentItem) return "";
@@ -1675,7 +2109,10 @@ export default function App() {
               onDeletePlaylist={(id) => void deletePlaylist(id)}
               onRemoveFromPlaylist={(id, item) => void removeFromPlaylist(id, item)}
               onPickLocal={() => void pickLocal()}
+              onScanLocalFolder={() => void scanLocalFolder()}
               onRemoveLocal={(item) => void removeLocal(item)}
+              onExportPlaylist={(id, format) => void exportPlaylist(id, format)}
+              onImportPlaylist={() => void importPlaylist()}
             />
           ) : view === "plugins" ? (
             <PluginCenterPage
@@ -1783,7 +2220,11 @@ export default function App() {
         loading={lyricLoading}
         error={lyricError}
         lines={lyricLines}
+        trans={transAligned}
         currentTime={currentTime}
+        offset={lyricOffset}
+        onAdjustOffset={adjustLyricOffset}
+        onResetOffset={resetLyricOffset}
         switchingSource={switchingSource}
         onSwitchSource={switchSourceHandler}
         onClose={() => setLyricOpen(false)}
@@ -1797,6 +2238,9 @@ export default function App() {
         currentIndex={currentIndex}
         onClose={() => setQueueOpen(false)}
         onJump={(i) => void playAt(queue, i)}
+        onRemove={queueRemove}
+        onMove={queueMove}
+        onPlayNext={queuePlayNext}
       />
 
       <CommentsDrawer
@@ -1832,6 +2276,9 @@ export default function App() {
           lyricError={lyricError}
           lyricLines={lyricLines}
           lyricTrans={lyricTrans}
+          lyricOffset={lyricOffset}
+          onAdjustLyricOffset={adjustLyricOffset}
+          onResetLyricOffset={resetLyricOffset}
           credits={lyricCredits}
           upcoming={upcoming}
           playlists={playlists.map((p) => ({ id: p.id, name: p.name }))}
@@ -1882,6 +2329,9 @@ export default function App() {
           onToggleQueue={toggleQueue}
           onToggleComments={toggleComments}
           onToggleDesktopLyrics={() => void toggleDesktopLyrics()}
+          sleepRemainingSec={sleep?.mode === "time" ? Math.max(0, Math.ceil((sleep.endAt - sleepNow) / 1000)) : 0}
+          sleepAfterCurrent={sleep?.mode === "afterCurrent"}
+          onSetSleep={setSleepTimer}
         />
       )}
 

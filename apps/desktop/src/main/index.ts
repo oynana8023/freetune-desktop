@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyError } from "@freetune/hub";
@@ -23,16 +23,20 @@ import {
   clearHistory,
   createPlaylist,
   deletePlaylist,
+  exportPlaylist,
   getLibrary,
+  importPlaylistFile,
   isLocalTrack,
+  pickLocalFolder,
   pickLocalTracks,
   removeFromPlaylist,
   removeLocalTrack,
   renamePlaylist,
   toggleFavorite,
+  updateLocalTrackMeta,
 } from "./library";
 import { clearCache, getCacheStats, localMediaUrl, registerMediaSchemes, setupMediaProtocols } from "./media";
-import { destroyTray, initTray } from "./tray";
+import { destroyTray, initTray, updateTrayNowPlaying } from "./tray";
 import { recordPlay, resetStats, summarize } from "./stats";
 import { exportDiagnostics, getAppInfo, setBootMs } from "./diagnostics";
 import { checkForUpdates, configureUpdater, getUpdaterStatus, initUpdater, quitAndInstall } from "./updater";
@@ -339,7 +343,15 @@ function registerIpc(): void {
   safeHandle("ft:library:add-to-playlist", (id: string, items: MusicItem | MusicItem[]) => addToPlaylist(id, items));
   safeHandle("ft:library:remove-from-playlist", (id: string, item: MusicItem) => removeFromPlaylist(id, item));
   safeHandle("ft:library:pick-local", () => pickLocalTracks());
+  safeHandle("ft:library:pick-local-folder", () => pickLocalFolder());
   safeHandle("ft:library:remove-local", (item: MusicItem) => removeLocalTrack(item));
+  safeHandle("ft:library:update-local-meta", (item: MusicItem, patch: { duration?: number }) =>
+    updateLocalTrackMeta(item, patch ?? {})
+  );
+  safeHandle("ft:library:export-playlist", (id: string, format: string) =>
+    exportPlaylist(id, format === "json" ? "json" : "m3u")
+  );
+  safeHandle("ft:library:import-playlist", (filePath?: string) => importPlaylistFile(filePath));
   safeHandle("ft:library:local-url", (item: MusicItem) => {
     if (!isLocalTrack(item)) throw new Error("本地曲目不在音乐库中");
     return { url: localMediaUrl(item.id) };
@@ -398,6 +410,39 @@ function registerIpc(): void {
   safeHandle("ft:stats:record", (item: MusicItem) => recordPlay(item));
   safeHandle("ft:stats:summary", (range: StatsRange) => summarize(range === "month" || range === "all" ? range : "week"));
   safeHandle("ft:stats:reset", () => resetStats());
+  safeHandle("ft:stats:export-image", async (dataUrl: string, rangeLabel?: string) => {
+    const prefix = "data:image/png;base64,";
+    if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) throw new Error("仅支持 PNG 图片");
+    const buffer = Buffer.from(dataUrl.slice(prefix.length), "base64");
+    if (!buffer.length || buffer.length > 15 * 1024 * 1024) throw new Error("图片数据无效");
+    const safeLabel = String(rangeLabel ?? "").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 20) || "分享图";
+    const stamp = new Date().toISOString().slice(0, 10);
+    const res = await dialog.showSaveDialog({
+      title: "导出听歌报告",
+      defaultPath: `FreeTune-听歌报告-${safeLabel}-${stamp}.png`,
+      filters: [{ name: "PNG 图片", extensions: ["png"] }],
+    });
+    if (res.canceled || !res.filePath) return { saved: false };
+    fs.writeFileSync(res.filePath, buffer);
+    return { saved: true, path: res.filePath };
+  });
+  ipcMain.on("ft:app:now-playing", (_event, info: unknown) => {
+    if (!info || typeof info !== "object") {
+      updateTrayNowPlaying(null);
+      return;
+    }
+    const rec = info as Record<string, unknown>;
+    const title = String(rec.title ?? "").trim().slice(0, 120);
+    if (!title) {
+      updateTrayNowPlaying(null);
+      return;
+    }
+    updateTrayNowPlaying({
+      title,
+      artist: String(rec.artist ?? "").trim().slice(0, 120),
+      playing: Boolean(rec.playing),
+    });
+  });
   safeHandle("ft:app:info", () => getAppInfo());
   safeHandle("ft:app:reveal", async (target: string, filePath?: string) => {
     if (typeof filePath === "string" && filePath) {

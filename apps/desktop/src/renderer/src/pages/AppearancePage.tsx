@@ -83,7 +83,31 @@ export function AppearancePage({
   const [dragging, setDragging] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
+  const [confirmAct, setConfirmAct] = useState<string | null>(null);
+  const confirmTimer = useRef<number | null>(null);
   const dragDepth = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    setConfirmAct(null);
+  }, [activeId]);
+
+  const askConfirm = (key: string, run: () => void) => {
+    if (confirmAct === key) {
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+      setConfirmAct(null);
+      run();
+      return;
+    }
+    setConfirmAct(key);
+    if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    confirmTimer.current = window.setTimeout(() => setConfirmAct(null), 3000);
+  };
 
   const activeSummary = skins.find((s) => s.id === activeId) ?? null;
   const builtin = activeSkin?.builtin ?? activeSummary?.builtin ?? true;
@@ -219,9 +243,13 @@ export function AppearancePage({
                   </span>
                   <div className="skin-current-actions">
                     {!builtin && (
-                      <button type="button" className="btn-quiet" onClick={() => onResetSkin(activeId)}>
+                      <button
+                        type="button"
+                        className={`btn-quiet settings-danger${confirmAct === "reset" ? " is-confirming" : ""}`}
+                        onClick={() => askConfirm("reset", () => onResetSkin(activeId))}
+                      >
                         <RefreshCw size={14} strokeWidth={1.5} aria-hidden />
-                        重置
+                        {confirmAct === "reset" ? "再点一次确认" : "重置"}
                       </button>
                     )}
                     <button type="button" className="btn-quiet" onClick={() => onExport(activeId)}>
@@ -229,9 +257,13 @@ export function AppearancePage({
                       导出 .fskin
                     </button>
                     {!builtin && (
-                      <button type="button" className="btn-quiet is-danger" onClick={() => onRemove(activeId)}>
+                      <button
+                        type="button"
+                        className={`btn-quiet settings-danger${confirmAct === "delete" ? " is-confirming" : ""}`}
+                        onClick={() => askConfirm("delete", () => onRemove(activeId))}
+                      >
                         <Trash2 size={14} strokeWidth={1.5} aria-hidden />
-                        删除
+                        {confirmAct === "delete" ? "再点一次确认" : "删除"}
                       </button>
                     )}
                   </div>
@@ -381,13 +413,16 @@ export function AppearancePage({
               {fonts.length > 0 && (
                 <div className="skin-font-list" aria-label="已导入字体">
                   {fonts.map((f) => (
-                    <span className="skin-font-chip" key={f.file}>
-                      {f.label}
+                    <span className={`skin-font-chip${confirmAct === `font:${f.file}` ? " is-confirming" : ""}`} key={f.file}>
+                      {confirmAct === `font:${f.file}` ? "再点一次移除" : f.label}
                       <button
                         type="button"
-                        className="skin-font-del"
-                        aria-label={`移除字体 ${f.label}`}
-                        onClick={() => onRemoveFont(f.file)}
+                        className={`skin-font-del${confirmAct === `font:${f.file}` ? " is-confirming" : ""}`}
+                        aria-label={
+                          confirmAct === `font:${f.file}` ? `再点一次确认移除字体 ${f.label}` : `移除字体 ${f.label}`
+                        }
+                        title={confirmAct === `font:${f.file}` ? "再点一次确认" : "移除字体"}
+                        onClick={() => askConfirm(`font:${f.file}`, () => onRemoveFont(f.file))}
                       >
                         <X size={12} strokeWidth={1.5} />
                       </button>

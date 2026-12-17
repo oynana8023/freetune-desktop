@@ -245,7 +245,8 @@ function sanitizeState(input: unknown): DesktopLyricsState {
     const r = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;
     const time = Number(r.time);
     if (!Number.isFinite(time)) continue;
-    lines.push({ time, text: String(r.text ?? "").slice(0, 300) });
+    const trans = typeof r.trans === "string" && r.trans.trim() ? r.trans.slice(0, 300) : undefined;
+    lines.push(trans ? { time, text: String(r.text ?? "").slice(0, 300), trans } : { time, text: String(r.text ?? "").slice(0, 300) });
   }
   const theme: Record<string, string> = {};
   if (rec.theme && typeof rec.theme === "object") {

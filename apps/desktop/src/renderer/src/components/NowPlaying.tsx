@@ -8,6 +8,7 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
+  Moon,
   Music2,
   Pause,
   PictureInPicture2,
@@ -56,6 +57,12 @@ interface Props {
   lyricError: string | null;
   lyricLines: LyricLine[];
   lyricTrans: LyricLine[];
+  lyricOffset?: number;
+  onAdjustLyricOffset?: (delta: number) => void;
+  onResetLyricOffset?: () => void;
+  sleepRemainingSec?: number;
+  sleepAfterCurrent?: boolean;
+  onSetSleep?: (minutes: number | "after" | null) => void;
   credits?: LyricCredit[];
   upcoming?: MusicItem[];
   playlists?: { id: string; name: string }[];
@@ -115,6 +122,12 @@ export function NowPlaying(props: Props) {
     lyricError,
     lyricLines,
     lyricTrans,
+    lyricOffset = 0,
+    onAdjustLyricOffset,
+    onResetLyricOffset,
+    sleepRemainingSec = 0,
+    sleepAfterCurrent = false,
+    onSetSleep,
     credits = [],
     upcoming = [],
     playlists = [],
@@ -161,25 +174,31 @@ export function NowPlaying(props: Props) {
   const [showTrans, setShowTrans] = useState(true);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [sleepOpen, setSleepOpen] = useState(false);
   const qualityRef = useRef<HTMLDivElement | null>(null);
   const playlistRef = useRef<HTMLDivElement | null>(null);
+  const sleepRef = useRef<HTMLDivElement | null>(null);
   const qualityOpenRef = useRef(qualityOpen);
   qualityOpenRef.current = qualityOpen;
   const playlistOpenRef = useRef(playlistOpen);
   playlistOpenRef.current = playlistOpen;
+  const sleepOpenRef = useRef(sleepOpen);
+  sleepOpenRef.current = sleepOpen;
   useEffect(() => {
-    if (!qualityOpen && !playlistOpen) return;
+    if (!qualityOpen && !playlistOpen && !sleepOpen) return;
     const onDown = (e: globalThis.MouseEvent) => {
       const target = e.target as Node;
       if (qualityOpen && !qualityRef.current?.contains(target)) setQualityOpen(false);
       if (playlistOpen && !playlistRef.current?.contains(target)) setPlaylistOpen(false);
+      if (sleepOpen && !sleepRef.current?.contains(target)) setSleepOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [qualityOpen, playlistOpen]);
+  }, [qualityOpen, playlistOpen, sleepOpen]);
   useEffect(() => {
     setQualityOpen(false);
     setPlaylistOpen(false);
+    setSleepOpen(false);
   }, [item?.id, immersive]);
   const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
   const immersiveRef = useRef(immersive);
@@ -190,15 +209,16 @@ export function NowPlaying(props: Props) {
   commentsOpenRef.current = commentsOpen;
 
   const total = duration > 0 ? duration : (item?.duration ?? 0);
+  const effectiveTime = currentTime - lyricOffset;
 
   const activeIndex = useMemo(() => {
     let idx = -1;
     for (let i = 0; i < lyricLines.length; i += 1) {
-      if (lyricLines[i].time <= currentTime + 0.2) idx = i;
+      if (lyricLines[i].time <= effectiveTime + 0.2) idx = i;
       else break;
     }
     return idx;
-  }, [lyricLines, currentTime]);
+  }, [lyricLines, effectiveTime]);
 
   const activeProgress = useMemo(() => {
     if (activeIndex < 0) return 0;
@@ -206,8 +226,8 @@ export function NowPlaying(props: Props) {
     const next = lyricLines[activeIndex + 1]?.time ?? (total > 0 ? total : line.time + 6);
     const span = next - line.time;
     if (span <= 0) return 1;
-    return Math.min(1, Math.max(0, (currentTime - line.time) / span));
-  }, [activeIndex, lyricLines, currentTime, total]);
+    return Math.min(1, Math.max(0, (effectiveTime - line.time) / span));
+  }, [activeIndex, lyricLines, effectiveTime, total]);
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -223,6 +243,10 @@ export function NowPlaying(props: Props) {
       }
       if (playlistOpenRef.current) {
         setPlaylistOpen(false);
+        return;
+      }
+      if (sleepOpenRef.current) {
+        setSleepOpen(false);
         return;
       }
       if (immersiveRef.current) setImmersive(false);
@@ -319,7 +343,7 @@ export function NowPlaying(props: Props) {
               ref={current ? activeLineRef : undefined}
               className={`stage-line${current ? " is-current" : ""}`}
               style={current ? ({ "--p": activeProgress } as CSSProperties) : undefined}
-              onClick={() => onSeek(line.time)}
+              onClick={() => onSeek(Math.max(0, line.time + lyricOffset))}
             >
               <span className="stage-line-text">{line.text}</span>
               {showTrans && trans && <span className="stage-line-trans">{trans.text}</span>}
@@ -371,19 +395,19 @@ export function NowPlaying(props: Props) {
             <PictureInPicture2 size={14} strokeWidth={1.5} aria-hidden />
             桌面歌词
           </button>
+          {lyricTrans.length > 0 && (
+            <button
+              type="button"
+              className={`btn-quiet stage-imm-btn${showTrans ? " is-on" : ""}`}
+              onClick={() => setShowTrans((v) => !v)}
+              aria-label="译文"
+              aria-pressed={showTrans}
+            >
+              译文
+            </button>
+          )}
           {immersive ? (
             <>
-              {lyricTrans.length > 0 && (
-                <button
-                  type="button"
-                  className={`btn-quiet stage-imm-btn${showTrans ? " is-on" : ""}`}
-                  onClick={() => setShowTrans((v) => !v)}
-                  aria-label="译文"
-                  aria-pressed={showTrans}
-                >
-                  译文
-                </button>
-              )}
               <button
                 type="button"
                 className="btn-quiet stage-imm-btn"
@@ -508,19 +532,55 @@ export function NowPlaying(props: Props) {
         )}
 
         <section className="stage-right" aria-label="歌词">
-          {(creditLine || (item && item.platform !== "local")) && (
-            <div className="stage-lyric-head">
-              {creditLine && <p className="stage-credit-line">{creditLine}</p>}
-              {item && item.platform !== "local" && (lyricOverrideActive || (lyricOptions?.length ?? 0) > 0) && (
-                <span className="stage-lyric-source">
-                  {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : ""}
-                  {onSwitchLyric && (
-                    <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} label="换歌词源" />
-                  )}
-                </span>
-              )}
-            </div>
-          )}
+          {(() => {
+            const showOffset = Boolean(onAdjustLyricOffset) && lyricLines.length > 0;
+            const showSource = Boolean(item && item.platform !== "local" && (lyricOverrideActive || (lyricOptions?.length ?? 0) > 0));
+            if (!creditLine && !showSource && !showOffset) return null;
+            return (
+              <div className="stage-lyric-head">
+                {creditLine && <p className="stage-credit-line">{creditLine}</p>}
+                {(showOffset || showSource) && (
+                  <span className="stage-lyric-source">
+                    {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : ""}
+                    {showSource && onSwitchLyric && (
+                      <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} label="换歌词源" />
+                    )}
+                    {showOffset && (
+                      <span className="stage-offset" role="group" aria-label="歌词偏移">
+                        <button
+                          type="button"
+                          className="btn-quiet stage-offset-btn"
+                          onClick={() => onAdjustLyricOffset?.(-0.5)}
+                          aria-label="歌词提前 0.5 秒"
+                          title="歌词提前 0.5 秒"
+                        >
+                          -0.5s
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn-quiet stage-offset-val num${lyricOffset !== 0 ? " is-on" : ""}`}
+                          onClick={() => onResetLyricOffset?.()}
+                          aria-label={`歌词偏移 ${lyricOffset.toFixed(1)} 秒，点击归零`}
+                          title="点击归零"
+                        >
+                          {lyricOffset > 0 ? `+${lyricOffset.toFixed(1)}` : lyricOffset.toFixed(1)}s
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-quiet stage-offset-btn"
+                          onClick={() => onAdjustLyricOffset?.(0.5)}
+                          aria-label="歌词延后 0.5 秒"
+                          title="歌词延后 0.5 秒"
+                        >
+                          +0.5s
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           {lyricBody}
         </section>
 
@@ -644,6 +704,70 @@ export function NowPlaying(props: Props) {
               </div>
             ) : (
               <span className="stage-source">{sourceName}</span>
+            )}
+            {onSetSleep && (
+              <div className="stage-quality stage-sleep" ref={sleepRef}>
+                <button
+                  type="button"
+                  className={`icon-btn${sleepRemainingSec > 0 || sleepAfterCurrent ? " is-on" : ""}`}
+                  onClick={() => setSleepOpen((v) => !v)}
+                  aria-label={sleepAfterCurrent ? "睡眠定时：播完当前暂停" : sleepRemainingSec > 0 ? `睡眠定时：剩余 ${Math.ceil(sleepRemainingSec / 60)} 分钟` : "睡眠定时"}
+                  aria-haspopup="menu"
+                  aria-expanded={sleepOpen}
+                  title="睡眠定时"
+                >
+                  <Moon size={18} strokeWidth={1.5} />
+                </button>
+                {sleepOpen && (
+                  <div className="stage-quality-menu stage-sleep-menu" role="menu" aria-label="睡眠定时">
+                    {(sleepRemainingSec > 0 || sleepAfterCurrent) && (
+                      <p className="stage-sleep-state">
+                        {sleepAfterCurrent
+                          ? "播完当前这首后暂停"
+                          : `还剩 ${Math.ceil(sleepRemainingSec / 60)} 分钟`}
+                      </p>
+                    )}
+                    {[15, 30, 60].map((min) => (
+                      <button
+                        key={min}
+                        type="button"
+                        role="menuitem"
+                        className="stage-quality-opt"
+                        onClick={() => {
+                          setSleepOpen(false);
+                          onSetSleep(min);
+                        }}
+                      >
+                        {min} 分钟后暂停
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="stage-quality-opt"
+                      onClick={() => {
+                        setSleepOpen(false);
+                        onSetSleep("after");
+                      }}
+                    >
+                      播完当前这首后暂停
+                    </button>
+                    {(sleepRemainingSec > 0 || sleepAfterCurrent) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="stage-quality-opt"
+                        onClick={() => {
+                          setSleepOpen(false);
+                          onSetSleep(null);
+                        }}
+                      >
+                        关闭定时
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             <button
               type="button"
