@@ -1226,6 +1226,8 @@ export default function App() {
               onOpenImport={() => setImportOpen(true)}
               onOpenDetail={openDetail}
               onPlayList={playList}
+              history={history}
+              onPlayItem={playFromList}
             />
           ) : view === "free" ? (
             <FreeListenPage />

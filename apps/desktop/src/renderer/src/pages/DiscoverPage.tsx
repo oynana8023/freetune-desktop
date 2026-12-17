@@ -1,12 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link2 } from "lucide-react";
-import type { City, MusicItem, PluginMeta, RecommendTag, TopListGroup, WeatherNow } from "../../../shared/types";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ArrowLeft, ArrowRight, Link2, ListMusic, Music2, Play } from "lucide-react";
+import type {
+  City,
+  MusicItem,
+  PluginMeta,
+  RecommendTag,
+  RecommendTags,
+  TopListGroup,
+  WeatherNow,
+} from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
+import { coverSrc } from "../media";
 import { useDailyGreeting } from "../weather/useDailyGreeting";
 import { WeatherLine } from "../weather/WeatherLine";
 import { MediaCard } from "../components/MediaCard";
 import { MoodRadio } from "../components/MoodRadio";
-import { platformOf, type DetailTarget } from "../normalize";
+import { ChipBar, type ChipGroup, type ChipItem } from "../components/ChipBar";
+import {
+  artworkOf,
+  authorOf,
+  platformOf,
+  songsOf,
+  titleOf,
+  worksText,
+  type DetailTarget,
+} from "../normalize";
 
 const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 
@@ -14,11 +32,15 @@ interface Props {
   weather: WeatherNow | null;
   plugins: PluginMeta[];
   pluginsError: boolean;
+  history: MusicItem[];
   onPickCity: (city: City) => void;
   onOpenImport: () => void;
   onPlayList: (list: MusicItem[]) => void;
+  onPlayItem: (item: MusicItem, list: MusicItem[]) => void;
   onOpenDetail: (d: DetailTarget) => void;
 }
+
+type SubPage = { kind: "playlists"; tagId: string } | { kind: "ranks" } | null;
 
 function pickPlatform(plugins: PluginMeta[], cap: "sheet" | "rank"): string {
   const capable = plugins.filter((p) => !p.failed && p.capabilities.includes(cap));
@@ -26,30 +48,61 @@ function pickPlatform(plugins: PluginMeta[], cap: "sheet" | "rank"): string {
   return (hit ?? capable[0])?.platform ?? "";
 }
 
+function str(v: unknown): string {
+  return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
+}
+
+function rankDesc(o: MusicItem): string {
+  const r = o as unknown as Record<string, unknown>;
+  return str(r.description) || str(r.updateFrequency) || authorOf(o) || worksText(o);
+}
+
 export function DiscoverPage({
   weather,
   plugins,
   pluginsError,
+  history,
   onPickCity,
   onOpenImport,
   onPlayList,
+  onPlayItem,
   onOpenDetail,
 }: Props) {
   const { greeting, line } = useDailyGreeting(weather);
+  const [sub, setSub] = useState<SubPage>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    rootRef.current?.closest(".content")?.scrollTo({ top: 0 });
+  }, [sub]);
+
+  if (sub?.kind === "playlists") {
+    return (
+      <AllPlaylistsPage
+        rootRef={rootRef}
+        plugins={plugins}
+        initialTagId={sub.tagId}
+        onOpenDetail={onOpenDetail}
+        onBack={() => setSub(null)}
+      />
+    );
+  }
+  if (sub?.kind === "ranks") {
+    return <AllRanksPage rootRef={rootRef} plugins={plugins} onOpenDetail={onOpenDetail} onBack={() => setSub(null)} />;
+  }
 
   return (
-    <div className="page discover">
+    <div className="page discover" ref={rootRef}>
       <header className="discover-head">
-        <h1 className="discover-greeting">{greeting}</h1>
-        <WeatherLine weather={weather} line={line} onPickCity={onPickCity} />
-      </header>
-
-      <div className="discover-quick">
+        <div className="discover-hello">
+          <h1 className="discover-greeting">{greeting}</h1>
+          <WeatherLine weather={weather} line={line} onPickCity={onPickCity} />
+        </div>
         <button type="button" className="btn-quiet discover-import" onClick={onOpenImport}>
           <Link2 size={15} strokeWidth={1.5} aria-hidden />
           从链接导入
         </button>
-      </div>
+      </header>
 
       {pluginsError && (
         <p className="discover-sec-state" role="alert">
@@ -57,59 +110,238 @@ export function DiscoverPage({
         </p>
       )}
 
+      <HeroSection plugins={plugins} history={history} onPlayList={onPlayList} onOpenDetail={onOpenDetail} />
       <MoodRadio plugins={plugins} weather={weather} onPlayList={onPlayList} />
-      <RecommendSection plugins={plugins} onOpenDetail={onOpenDetail} />
-      <RankSection plugins={plugins} onOpenDetail={onOpenDetail} />
+      <RecommendSection
+        plugins={plugins}
+        onOpenDetail={onOpenDetail}
+        onOpenAll={(tagId) => setSub({ kind: "playlists", tagId })}
+      />
+      <RankSection plugins={plugins} onOpenDetail={onOpenDetail} onPlayList={onPlayList} onOpenAll={() => setSub({ kind: "ranks" })} />
+      <RecentShelf history={history} onPlayItem={onPlayItem} />
     </div>
+  );
+}
+
+/* ---------- 骨架卡 ---------- */
+
+function SkeletonCards({ count }: { count: number }) {
+  return (
+    <div className="media-grid" aria-hidden>
+      {Array.from({ length: count }, (_, i) => (
+        <div className="media-card is-skeleton" key={i}>
+          <span className="media-card-cover sk-block" />
+          <span className="sk-line sk-block" style={{ width: "82%" }} />
+          <span className="sk-line sk-block" style={{ width: "56%" }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- 今日精选 ---------- */
+
+function HeroSection({
+  plugins,
+  history,
+  onPlayList,
+  onOpenDetail,
+}: {
+  plugins: PluginMeta[];
+  history: MusicItem[];
+  onPlayList: (list: MusicItem[]) => void;
+  onOpenDetail: (d: DetailTarget) => void;
+}) {
+  const platform = useMemo(() => pickPlatform(plugins, "sheet"), [plugins]);
+  const sourceName = plugins.find((p) => p.platform === platform)?.name ?? "";
+  const [remote, setRemote] = useState<{ item: MusicItem } | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!platform) {
+      setRemote(null);
+      return;
+    }
+    let cancelled = false;
+    setRemote(undefined);
+    void (async () => {
+      try {
+        const tags = unwrap(await window.freetune.plugins.recommendTags(platform));
+        if (cancelled) return;
+        const tag = tags?.pinned ?? tags?.data?.[0]?.data?.[0] ?? null;
+        if (!tag) {
+          setRemote(null);
+          return;
+        }
+        const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, 1));
+        if (cancelled) return;
+        const first = Array.isArray(res?.data) ? (res.data[0] ?? null) : null;
+        setRemote(first ? { item: first } : null);
+      } catch {
+        if (!cancelled) setRemote(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform]);
+
+  const recent = useMemo(
+    () => history.filter((h) => h && h.title && h.id !== undefined).slice(0, 20),
+    [history]
+  );
+
+  const hero = remote?.item ?? null;
+  const fallback = recent.length > 0 ? recent[0] : null;
+
+  const openHero = () => {
+    if (!hero || !platform) return;
+    const isAlbum = String(hero.id ?? "").includes("-al:");
+    onOpenDetail({ kind: isAlbum ? "album" : "playlist", platform: platformOf(hero, platform), item: hero });
+  };
+
+  const playHero = async () => {
+    if (!hero) {
+      if (recent.length) onPlayList(recent);
+      return;
+    }
+    if (!platform || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const isAlbum = String(hero.id ?? "").includes("-al:");
+      const res = unwrap(
+        isAlbum
+          ? await window.freetune.plugins.albumInfo(platform, hero, 1)
+          : await window.freetune.plugins.playlistInfo(platform, hero, 1)
+      );
+      const { list } = songsOf(res);
+      if (!list.length) throw new Error("这里暂时没有可播放的歌");
+      onPlayList(list);
+    } catch (e) {
+      setErr(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (remote === undefined) {
+    return (
+      <section className="hero-card is-loading" aria-label="今日精选" aria-busy="true">
+        <div className="hero-text">
+          <span className="sk-line sk-block" style={{ width: "64px" }} />
+          <span className="sk-line sk-block" style={{ width: "56%", height: "26px", marginTop: "14px" }} />
+          <span className="sk-line sk-block" style={{ width: "38%" }} />
+        </div>
+        <span className="hero-cover sk-block" />
+      </section>
+    );
+  }
+  if (!hero && !fallback) return null;
+
+  const title = hero ? titleOf(hero) : fallback ? titleOf(fallback) : "";
+  const sub = hero
+    ? [sourceName, worksText(hero)].filter(Boolean).join(" · ")
+    : fallback
+      ? [authorOf(fallback), "最近在听"].filter(Boolean).join(" · ")
+      : "";
+  const cover = hero ? artworkOf(hero) : fallback ? artworkOf(fallback) : "";
+
+  return (
+    <section className="hero-card" aria-label="今日精选">
+      <div className="hero-text">
+        <p className="hero-kicker">{hero ? "今日精选" : "继续听"}</p>
+        <h2 className="hero-title">{title}</h2>
+        {sub && <p className="hero-sub">{sub}</p>}
+        <div className="hero-actions">
+          <button type="button" className="btn-primary hero-play" onClick={() => void playHero()} disabled={busy}>
+            <Play size={16} strokeWidth={1.5} fill="currentColor" aria-hidden />
+            {busy ? "正在准备…" : "立即播放"}
+          </button>
+          {hero && (
+            <button type="button" className="btn-quiet hero-view" onClick={openHero}>
+              查看
+            </button>
+          )}
+        </div>
+        {err && (
+          <p className="hero-err" role="alert">
+            {err}
+          </p>
+        )}
+      </div>
+      <div className="hero-cover">
+        {cover ? <img src={coverSrc(cover)} alt="" /> : <ListMusic size={40} strokeWidth={1.5} aria-hidden />}
+      </div>
+    </section>
   );
 }
 
 /* ---------- 推荐歌单 ---------- */
 
+interface TagData {
+  chips: ChipItem[];
+  groups: ChipGroup[];
+  raws: Record<string, RecommendTag>;
+}
+
+async function loadTagData(platform: string): Promise<TagData> {
+  const res: RecommendTags | null | undefined = unwrap(await window.freetune.plugins.recommendTags(platform));
+  const raws: Record<string, RecommendTag> = {};
+  const chips: ChipItem[] = [];
+  const seen = new Set<string>();
+  const add = (t: RecommendTag | undefined, displayTitle?: string) => {
+    if (!t || typeof t.id !== "string" || seen.has(t.id)) return;
+    seen.add(t.id);
+    raws[t.id] = t;
+    chips.push({ id: t.id, title: displayTitle ?? (str(t.title) || t.id) });
+  };
+  if (res?.pinned) add(res.pinned, "全部");
+  const groups: ChipGroup[] = [];
+  for (const g of res?.data ?? []) {
+    const items: ChipItem[] = [];
+    for (const t of g?.data ?? []) {
+      if (!t || typeof t.id !== "string") continue;
+      add(t);
+      if (!items.some((x) => x.id === t.id)) items.push({ id: t.id, title: str(t.title) || t.id });
+    }
+    if (items.length) groups.push({ title: str(g.title), items });
+  }
+  return { chips, groups, raws };
+}
+
 function RecommendSection({
   plugins,
   onOpenDetail,
+  onOpenAll,
 }: {
   plugins: PluginMeta[];
   onOpenDetail: (d: DetailTarget) => void;
+  onOpenAll: (tagId: string) => void;
 }) {
   const platform = useMemo(() => pickPlatform(plugins, "sheet"), [plugins]);
-  const [tags, setTags] = useState<RecommendTag[]>([]);
+  const [tagData, setTagData] = useState<TagData | null>(null);
   const [tagsError, setTagsError] = useState<string | null>(null);
-  const [tag, setTag] = useState<RecommendTag | null>(null);
+  const [tagId, setTagId] = useState("");
   const [items, setItems] = useState<MusicItem[]>([]);
-  const [page, setPage] = useState(1);
-  const [isEnd, setIsEnd] = useState(true);
-  const [selectedId, setSelectedId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // 拉标签
   useEffect(() => {
     if (!platform) return;
     let cancelled = false;
     setTagsError(null);
+    setTagData(null);
     void (async () => {
       try {
-        const res = unwrap(await window.freetune.plugins.recommendTags(platform));
+        const data = await loadTagData(platform);
         if (cancelled) return;
-        const out: RecommendTag[] = [];
-        const seen = new Set<string>();
-        const push = (t: RecommendTag | undefined) => {
-          if (!t || typeof t.id !== "string" || seen.has(t.id)) return;
-          seen.add(t.id);
-          out.push(t);
-        };
-        push(res?.pinned);
-        for (const g of res?.data ?? []) for (const t of g?.data ?? []) push(t);
-        setTags(out);
-        setTag((prev) => (prev && out.some((t) => t.id === prev.id) ? prev : (out[0] ?? null)));
+        setTagData(data);
+        setTagId((prev) => (prev && data.raws[prev] ? prev : (data.chips[0]?.id ?? "")));
       } catch (e) {
-        if (!cancelled) {
-          setTags([]);
-          setTagsError(errMessage(e));
-        }
+        if (!cancelled) setTagsError(errMessage(e));
       }
     })();
     return () => {
@@ -117,26 +349,21 @@ function RecommendSection({
     };
   }, [platform, reloadKey]);
 
-  // 拉当前标签下的卡片
   useEffect(() => {
-    if (!platform || !tag) return;
+    if (!platform || !tagData || !tagId) return;
+    const tag = tagData.raws[tagId];
+    if (!tag) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     setItems([]);
-    setPage(1);
-    setSelectedId(tag.id);
     void (async () => {
       try {
         const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, 1));
         if (cancelled) return;
         setItems(Array.isArray(res?.data) ? res.data : []);
-        setIsEnd(res?.isEnd !== false);
       } catch (e) {
-        if (!cancelled) {
-          setError(errMessage(e));
-          setIsEnd(true);
-        }
+        if (!cancelled) setError(errMessage(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -144,35 +371,21 @@ function RecommendSection({
     return () => {
       cancelled = true;
     };
-  }, [platform, tag, reloadKey]);
-
-  const loadMore = useCallback(async () => {
-    if (!platform || !tag || loading || isEnd) return;
-    setLoading(true);
-    try {
-      const next = page + 1;
-      const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, next));
-      const more = Array.isArray(res?.data) ? res.data : [];
-      setItems((prev) => {
-        const seen = new Set(prev.map((x) => x.id));
-        return [...prev, ...more.filter((x) => !seen.has(x.id))];
-      });
-      setPage(next);
-      setIsEnd(res?.isEnd !== false || more.length === 0);
-    } catch (e) {
-      setError(errMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [platform, tag, loading, isEnd, page]);
+  }, [platform, tagData, tagId, reloadKey]);
 
   if (!platform) return null;
+  const isAlbumTag = tagId === "__new";
 
   return (
-    <section className="discover-sec" aria-label="推荐歌单">
+    <section className="discover-sec discover-recs" aria-label="推荐歌单">
       <div className="discover-sec-head">
         <h2 className="section-title">推荐歌单</h2>
-        <span className="discover-sec-tag">{tag?.title ?? ""}</span>
+        {tagData && tagData.chips.length > 0 && (
+          <button type="button" className="btn-quiet sec-link" onClick={() => onOpenAll(tagId)}>
+            全部歌单
+            <ArrowRight size={14} strokeWidth={1.5} aria-hidden />
+          </button>
+        )}
       </div>
 
       {tagsError ? (
@@ -182,27 +395,17 @@ function RecommendSection({
             重试
           </button>
         </div>
-      ) : tags.length === 0 ? (
-        <p className="discover-sec-state" role="status">
-          正在取推荐歌单…
-        </p>
+      ) : !tagData ? (
+        <SkeletonCards count={6} />
       ) : (
         <>
-          <div className="tag-row" role="tablist" aria-label="歌单分类">
-            {tags.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={selectedId === t.id}
-                className={`tag-chip${selectedId === t.id ? " is-active" : ""}`}
-                onClick={() => setTag(t)}
-              >
-                {t.title}
-              </button>
-            ))}
-          </div>
-
+          <ChipBar
+            items={tagData.chips}
+            groups={tagData.groups}
+            value={tagId}
+            onChange={setTagId}
+            ariaLabel="歌单分类"
+          />
           {error && items.length === 0 ? (
             <div className="discover-sec-state" role="alert">
               <span>没取到歌单：{error}</span>
@@ -210,12 +413,14 @@ function RecommendSection({
                 重试
               </button>
             </div>
-          ) : items.length === 0 && !loading ? (
+          ) : loading && items.length === 0 ? (
+            <SkeletonCards count={6} />
+          ) : items.length === 0 ? (
             <p className="discover-sec-state">这个分类暂时没有可展示的歌单。</p>
           ) : (
             <div className="media-grid">
-              {items.map((row) => {
-                const isAlbum = String(row.id ?? "").includes("-al:") || tag?.id === "__new";
+              {items.slice(0, 6).map((row) => {
+                const isAlbum = isAlbumTag || String(row.id ?? "").includes("-al:");
                 const plt = platformOf(row, platform);
                 return (
                   <MediaCard
@@ -230,27 +435,326 @@ function RecommendSection({
               })}
             </div>
           )}
-          {!isEnd && (
-            <div className="sec-more">
-              <button type="button" className="btn-quiet" onClick={() => void loadMore()} disabled={loading}>
-                {loading ? "加载中…" : "加载更多"}
-              </button>
-            </div>
-          )}
         </>
       )}
     </section>
   );
 }
 
+/* ---------- 全部歌单（二级页） ---------- */
+
+function AllPlaylistsPage({
+  rootRef,
+  plugins,
+  initialTagId,
+  onOpenDetail,
+  onBack,
+}: {
+  rootRef: RefObject<HTMLDivElement | null>;
+  plugins: PluginMeta[];
+  initialTagId: string;
+  onOpenDetail: (d: DetailTarget) => void;
+  onBack: () => void;
+}) {
+  const platform = useMemo(() => pickPlatform(plugins, "sheet"), [plugins]);
+  const [tagData, setTagData] = useState<TagData | null>(null);
+  const [tagsError, setTagsError] = useState<string | null>(null);
+  const [tagId, setTagId] = useState(initialTagId);
+  const [items, setItems] = useState<MusicItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [isEnd, setIsEnd] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!platform) return;
+    let cancelled = false;
+    setTagsError(null);
+    setTagData(null);
+    void (async () => {
+      try {
+        const data = await loadTagData(platform);
+        if (cancelled) return;
+        setTagData(data);
+        setTagId((prev) => (prev && data.raws[prev] ? prev : (data.chips[0]?.id ?? "")));
+      } catch (e) {
+        if (!cancelled) setTagsError(errMessage(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, reloadKey]);
+
+  useEffect(() => {
+    if (!platform || !tagData || !tagId) return;
+    const tag = tagData.raws[tagId];
+    if (!tag) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setItems([]);
+    setPage(1);
+    setIsEnd(false);
+    void (async () => {
+      try {
+        const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, 1));
+        if (cancelled) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setItems(list);
+        setIsEnd(res?.isEnd !== false || list.length === 0);
+      } catch (e) {
+        if (!cancelled) {
+          setError(errMessage(e));
+          setIsEnd(true);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, tagData, tagId, reloadKey]);
+
+  const loadMore = useCallback(async () => {
+    if (!platform || !tagData || !tagId || loading || isEnd) return;
+    const tag = tagData.raws[tagId];
+    if (!tag) return;
+    setLoading(true);
+    try {
+      const next = page + 1;
+      const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, next));
+      const more = Array.isArray(res?.data) ? res.data : [];
+      const known = new Set(items.map((x) => x.id));
+      const fresh = more.filter((x) => !known.has(x.id));
+      if (fresh.length) {
+        setItems((prev) => {
+          const seenIds = new Set(prev.map((x) => x.id));
+          return [...prev, ...fresh.filter((x) => !seenIds.has(x.id))];
+        });
+      }
+      setPage(next);
+      setIsEnd(res?.isEnd !== false || fresh.length === 0);
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [platform, tagData, tagId, loading, isEnd, page, items]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || isEnd || loading || error || !tagData) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { rootMargin: "320px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [isEnd, loading, error, tagData, loadMore]);
+
+  const isAlbumTag = tagId === "__new";
+
+  return (
+    <div className="page discover subpage" ref={rootRef}>
+      <header className="subpage-head">
+        <button type="button" className="btn-quiet detail-back" onClick={onBack} aria-label="返回发现">
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
+          返回
+        </button>
+        <h1 className="page-title">全部歌单</h1>
+      </header>
+
+      {tagsError ? (
+        <div className="discover-sec-state" role="alert">
+          <span>推荐歌单暂时没取到：{tagsError}</span>
+          <button type="button" className="btn-quiet" onClick={() => setReloadKey((k) => k + 1)}>
+            重试
+          </button>
+        </div>
+      ) : !tagData ? (
+        <SkeletonCards count={10} />
+      ) : (
+        <>
+          <ChipBar
+            items={tagData.chips}
+            groups={tagData.groups}
+            value={tagId}
+            onChange={setTagId}
+            ariaLabel="歌单分类"
+          />
+          {error && items.length === 0 ? (
+            <div className="discover-sec-state" role="alert">
+              <span>没取到歌单：{error}</span>
+              <button type="button" className="btn-quiet" onClick={() => setReloadKey((k) => k + 1)}>
+                重试
+              </button>
+            </div>
+          ) : loading && items.length === 0 ? (
+            <SkeletonCards count={10} />
+          ) : items.length === 0 ? (
+            <p className="discover-sec-state">这个分类暂时没有可展示的歌单。</p>
+          ) : (
+            <div className="media-grid is-dense">
+              {items.map((row) => {
+                const isAlbum = isAlbumTag || String(row.id ?? "").includes("-al:");
+                const plt = platformOf(row, platform);
+                return (
+                  <MediaCard
+                    key={`${row.id}-${plt}`}
+                    kind={isAlbum ? "album" : "sheet"}
+                    item={row}
+                    onOpen={() =>
+                      onOpenDetail({ kind: isAlbum ? "album" : "playlist", platform: plt, item: row })
+                    }
+                  />
+                );
+              })}
+            </div>
+          )}
+          <div className="sec-sentinel" ref={sentinelRef} aria-hidden />
+          {loading && items.length > 0 && (
+            <p className="discover-sec-note" role="status">
+              正在加载更多…
+            </p>
+          )}
+          {error && items.length > 0 && (
+            <div className="discover-sec-state" role="alert">
+              <span>加载更多失败：{error}</span>
+              <button type="button" className="btn-quiet" onClick={() => setError(null)}>
+                重试
+              </button>
+            </div>
+          )}
+          {isEnd && items.length > 0 && (
+            <p className="discover-sec-note" role="status">
+              已经到底了
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ---------- 排行榜 ---------- */
+
+function RankCard({
+  platform,
+  item,
+  onOpen,
+  onPlayList,
+}: {
+  platform: string;
+  item: MusicItem;
+  onOpen: () => void;
+  onPlayList: (list: MusicItem[]) => void;
+}) {
+  const [songs, setSongs] = useState<MusicItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    void (async () => {
+      try {
+        const res = unwrap(await window.freetune.plugins.topListDetail(platform, item, 1));
+        if (cancelled) return;
+        setSongs(songsOf(res).list);
+      } catch (e) {
+        if (cancelled) return;
+        setSongs(null);
+        setError(errMessage(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, item, reloadKey]);
+
+  const title = titleOf(item);
+  const desc = rankDesc(item);
+  const list = songs ?? [];
+
+  return (
+    <article className="rank-card">
+      <header className="rank-card-head">
+        <button type="button" className="rank-card-title" onClick={onOpen}>
+          {title}
+        </button>
+        {desc && <p className="rank-card-sub">{desc}</p>}
+      </header>
+
+      {error && !songs ? (
+        <div className="rank-card-state" role="alert">
+          <span>前 3 首没取到</span>
+          <button type="button" className="btn-quiet" onClick={() => setReloadKey((k) => k + 1)}>
+            重试
+          </button>
+        </div>
+      ) : songs === null ? (
+        <div className="rank-card-rows" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div className="rank-card-row is-skeleton" key={i}>
+              <span className="rank-cover sk-block" />
+              <span className="sk-line sk-block" style={{ width: "68%" }} />
+            </div>
+          ))}
+        </div>
+      ) : list.length === 0 ? (
+        <p className="rank-card-state">这个榜单暂时没有可展示的歌曲。</p>
+      ) : (
+        <ol className="rank-card-rows">
+          {list.slice(0, 3).map((s, i) => (
+            <li className="rank-card-row" key={`${s.id}-${i}`}>
+              <span className="rank-no num">{i + 1}</span>
+              <span className="rank-cover" aria-hidden>
+                {artworkOf(s) ? (
+                  <img src={coverSrc(artworkOf(s))} alt="" loading="lazy" />
+                ) : (
+                  <Music2 size={14} strokeWidth={1.5} />
+                )}
+              </span>
+              <span className="rank-row-text">
+                <span className="rank-song">{titleOf(s)}</span>
+                <span className="rank-artist">{authorOf(s) || "未知歌手"}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="rank-card-foot">
+        <button
+          type="button"
+          className="btn-quiet rank-play"
+          onClick={() => onPlayList(list)}
+          disabled={!songs || list.length === 0}
+        >
+          <Play size={14} strokeWidth={1.5} aria-hidden />
+          播放
+        </button>
+      </div>
+    </article>
+  );
+}
 
 function RankSection({
   plugins,
   onOpenDetail,
+  onPlayList,
+  onOpenAll,
 }: {
   plugins: PluginMeta[];
   onOpenDetail: (d: DetailTarget) => void;
+  onPlayList: (list: MusicItem[]) => void;
+  onOpenAll: () => void;
 }) {
   const platform = useMemo(() => pickPlatform(plugins, "rank"), [plugins]);
   const [groups, setGroups] = useState<TopListGroup[] | null>(null);
@@ -278,12 +782,33 @@ function RankSection({
     };
   }, [platform, reloadKey]);
 
+  const featured = useMemo(() => {
+    const out: MusicItem[] = [];
+    const seen = new Set<string>();
+    for (const g of groups ?? []) {
+      for (const row of g.data ?? []) {
+        const key = String(row.id ?? "");
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push(row);
+        if (out.length >= 3) return out;
+      }
+    }
+    return out;
+  }, [groups]);
+
   if (!platform) return null;
 
   return (
     <section className="discover-sec" aria-label="排行榜">
       <div className="discover-sec-head">
         <h2 className="section-title">排行榜</h2>
+        {groups && featured.length > 0 && (
+          <button type="button" className="btn-quiet sec-link" onClick={onOpenAll}>
+            全部榜单
+            <ArrowRight size={14} strokeWidth={1.5} aria-hidden />
+          </button>
+        )}
       </div>
       {error ? (
         <div className="discover-sec-state" role="alert">
@@ -293,28 +818,159 @@ function RankSection({
           </button>
         </div>
       ) : groups === null ? (
-        <p className="discover-sec-state" role="status">
-          正在取榜单…
-        </p>
+        <SkeletonCards count={3} />
+      ) : featured.length === 0 ? (
+        <p className="discover-sec-state">这个音源暂时没有公开榜单。</p>
+      ) : (
+        <div className="rank-cards">
+          {featured.map((row) => (
+            <RankCard
+              key={`${row.id}-${platformOf(row, platform)}`}
+              platform={platformOf(row, platform)}
+              item={row}
+              onOpen={() => onOpenDetail({ kind: "rank", platform: platformOf(row, platform), item: row })}
+              onPlayList={onPlayList}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- 全部榜单（二级页） ---------- */
+
+function AllRanksPage({
+  rootRef,
+  plugins,
+  onOpenDetail,
+  onBack,
+}: {
+  rootRef: RefObject<HTMLDivElement | null>;
+  plugins: PluginMeta[];
+  onOpenDetail: (d: DetailTarget) => void;
+  onBack: () => void;
+}) {
+  const platform = useMemo(() => pickPlatform(plugins, "rank"), [plugins]);
+  const [groups, setGroups] = useState<TopListGroup[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!platform) return;
+    let cancelled = false;
+    setError(null);
+    void (async () => {
+      try {
+        const res = unwrap(await window.freetune.plugins.topLists(platform));
+        if (cancelled) return;
+        setGroups(Array.isArray(res) ? res : []);
+      } catch (e) {
+        if (!cancelled) {
+          setGroups(null);
+          setError(errMessage(e));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, reloadKey]);
+
+  return (
+    <div className="page discover subpage" ref={rootRef}>
+      <header className="subpage-head">
+        <button type="button" className="btn-quiet detail-back" onClick={onBack} aria-label="返回发现">
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
+          返回
+        </button>
+        <h1 className="page-title">全部榜单</h1>
+      </header>
+      {error ? (
+        <div className="discover-sec-state" role="alert">
+          <span>榜单暂时没取到：{error}</span>
+          <button type="button" className="btn-quiet" onClick={() => setReloadKey((k) => k + 1)}>
+            重试
+          </button>
+        </div>
+      ) : groups === null ? (
+        <SkeletonCards count={8} />
       ) : groups.every((g) => !g.data?.length) ? (
         <p className="discover-sec-state">这个音源暂时没有公开榜单。</p>
       ) : (
-        groups.map((g) => (
-          <div className="rank-group" key={g.title}>
-            <h3 className="discover-sub">{g.title}</h3>
-            <div className="media-grid">
-              {(g.data ?? []).map((row) => (
-                <MediaCard
-                  key={`${row.id}-${platformOf(row, platform)}`}
-                  kind="rank"
-                  item={row}
-                  onOpen={() => onOpenDetail({ kind: "rank", platform: platformOf(row, platform), item: row })}
-                />
-              ))}
+        groups.map((g) =>
+          g.data?.length ? (
+            <div className="rank-group" key={g.title}>
+              <h2 className="discover-sub">{g.title}</h2>
+              <div className="media-grid">
+                {(g.data ?? []).map((row) => (
+                  <MediaCard
+                    key={`${row.id}-${platformOf(row, platform)}`}
+                    kind="rank"
+                    item={row}
+                    onOpen={() => onOpenDetail({ kind: "rank", platform: platformOf(row, platform), item: row })}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        ))
+          ) : null
+        )
       )}
+    </div>
+  );
+}
+
+/* ---------- 最近常听 ---------- */
+
+function RecentShelf({
+  history,
+  onPlayItem,
+}: {
+  history: MusicItem[];
+  onPlayItem: (item: MusicItem, list: MusicItem[]) => void;
+}) {
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    const out: MusicItem[] = [];
+    for (const h of history) {
+      if (!h || !h.title) continue;
+      const key = `${h.platform}:${h.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(h);
+      if (out.length >= 8) break;
+    }
+    return out;
+  }, [history]);
+
+  if (!items.length) return null;
+
+  return (
+    <section className="discover-sec" aria-label="最近常听">
+      <div className="discover-sec-head">
+        <h2 className="section-title">最近常听</h2>
+      </div>
+      <div className="shelf">
+        {items.map((it) => (
+          <button
+            key={`${it.platform}:${it.id}`}
+            type="button"
+            className="shelf-card"
+            onClick={() => onPlayItem(it, items)}
+            aria-label={`播放 ${titleOf(it)}`}
+          >
+            <span className="shelf-cover" aria-hidden>
+              {artworkOf(it) ? (
+                <img src={coverSrc(artworkOf(it))} alt="" loading="lazy" />
+              ) : (
+                <Music2 size={22} strokeWidth={1.5} />
+              )}
+            </span>
+            <span className="shelf-title">{titleOf(it)}</span>
+            <span className="shelf-artist">{authorOf(it) || "未知歌手"}</span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

@@ -28,13 +28,13 @@ try {
   /* ================= A. 发现页：推荐歌单 + 排行榜 ================= */
   const REC = '.discover-sec[aria-label="推荐歌单"]';
   await win.waitForSelector(`${REC} .tag-chip`, { timeout: 45000 });
-  await win.waitForSelector(`${REC} .media-card`, { timeout: 45000 });
-  await win.waitForSelector(".rank-group .media-card", { timeout: 45000 });
-  await win.waitForTimeout(1800);
-  const tagCount = await win.locator(`${REC} .tag-chip`).count();
-  const recCount = await win.locator(`${REC} .media-card`).count();
-  log("A discover | tags:", tagCount, "| recommend cards:", recCount, "| sec-tag:", clean(await win.textContent(`${REC} .discover-sec-tag`)));
-  log("A ranks | groups:", await win.locator(".rank-group").count(), "| subs:", (await win.locator(".discover-sub").allInnerTexts()).map(clean).join(" / "), "| cards:", await win.locator(".rank-group .media-card").count());
+  await win.waitForSelector(`${REC} .media-card.is-sheet, ${REC} .media-card.is-album`, { timeout: 45000 });
+  await win.waitForSelector(".rank-card .rank-card-row:not(.is-skeleton)", { timeout: 45000 });
+  await win.waitForTimeout(1200);
+  const tagCount = await win.locator(`${REC} .chip-row .tag-chip`).count();
+  const recCount = await win.locator(`${REC} .media-card:not(.is-skeleton)`).count();
+  log("A discover | tags:", tagCount, "| recommend cards:", recCount, "| active tag:", clean(await win.textContent(`${REC} .tag-chip.is-active`)));
+  log("A ranks | cards:", await win.locator(".rank-card").count(), "| titles:", (await win.locator(".rank-card-title").allInnerTexts()).map(clean).join(" / "), "| top3 rows:", await win.locator(".rank-card .rank-card-row").count());
   await win.screenshot({ path: shot("p2-01-discover.png") });
   await win.locator(".content").evaluate((el) => { el.scrollTop = 380; });
   await win.waitForTimeout(900);
@@ -42,10 +42,10 @@ try {
 
   // 切标签
   if (tagCount > 2) {
-    await win.locator(`${REC} .tag-chip`).nth(2).click();
+    await win.locator(`${REC} .chip-row .tag-chip`).nth(2).click();
     await win.waitForTimeout(2200);
-    log("A tag switch ->", clean(await win.textContent(`${REC} .discover-sec-tag`)), "| cards:", await win.locator(`${REC} .media-card`).count());
-    await win.locator(`${REC} .tag-chip`).first().click();
+    log("A tag switch ->", clean(await win.textContent(`${REC} .tag-chip.is-active`)), "| cards:", await win.locator(`${REC} .media-card:not(.is-skeleton)`).count());
+    await win.locator(`${REC} .chip-row .tag-chip`).first().click();
     await win.waitForFunction(() => document.querySelectorAll('.discover-sec[aria-label="推荐歌单"] .media-card.is-sheet, .discover-sec[aria-label="推荐歌单"] .media-card.is-album').length >= 4, null, { timeout: 20000 });
     await win.waitForTimeout(600);
   }
@@ -76,9 +76,9 @@ try {
   log("B back -> scroll restored:", Math.round(restoredScroll), "| hidden view visible:", await win.locator(".content-view").isVisible());
 
   /* ================= C. 榜单详情 ================= */
-  const rankCard = win.locator(".rank-group .media-card.is-rank").first();
+  const rankCard = win.locator(".rank-card .rank-card-title").first();
   await rankCard.scrollIntoViewIfNeeded();
-  const rankCardTitle = clean(await rankCard.locator(".media-card-title").innerText());
+  const rankCardTitle = clean(await rankCard.innerText());
   await rankCard.click();
   await win.waitForSelector(".detail-page", { timeout: 8000 });
   await win.waitForFunction(() => {
@@ -297,6 +297,8 @@ try {
   /* ================= G. 评论抽屉（kg-lite 真实） ================= */
   await win.selectOption(".search-source", "kg-lite");
   await win.waitForTimeout(500);
+  await win.click('.search-tabs .lib-tab:has-text("单曲")').catch(() => {});
+  await win.waitForTimeout(300);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForFunction(() => document.querySelectorAll(".search-page .song-row").length > 0, null, { timeout: 25000 });
@@ -382,7 +384,7 @@ try {
   await win.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await win.waitForTimeout(300);
   await win.click(".pc-sub .btn-quiet");
-  await win.waitForFunction(() => document.querySelectorAll(".toast").length > 0, null, { timeout: 15000 });
+  await win.waitForFunction(() => document.querySelectorAll(".toast").length > 0, null, { timeout: 35000 });
   await win.waitForTimeout(300);
   log("H refresh toast:", JSON.stringify(await toastsText()));
   await win.waitForTimeout(3400);

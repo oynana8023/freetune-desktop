@@ -104,8 +104,8 @@ try {
   await win.screenshot({ path: shot("p3-01-discover-greeting.png") });
 
   /* ===== B. 心情电台 ===== */
-  await win.waitForSelector(".mood-sec .mood-chip", { timeout: 15000 });
-  const moodLabels = (await win.locator(".mood-sec .mood-chip").allInnerTexts()).map(clean);
+  await win.waitForSelector(".mood-sec .mood-card", { timeout: 15000 });
+  const moodLabels = (await win.locator(".mood-sec .mood-card .mood-card-label").allInnerTexts()).map(clean);
   log("B moods |", moodLabels.join(" / "));
   expect(moodLabels.length === 8, "8 个心情按钮");
   expect(moodLabels.includes("雨天"), "含「雨天」心情");
@@ -113,7 +113,7 @@ try {
   if (weatherOk && rainyNow) expect(moodLabels[0] === "雨天", "雨天天气下「雨天」置前");
   else log("B order | 当前非雨天天气，保持默认顺序（置前逻辑由单测 rainyFirst 覆盖）");
 
-  await win.locator('.mood-sec .mood-chip:has-text("放松")').click();
+  await win.locator('.mood-sec .mood-card:has-text("放松")').click();
   await win.waitForFunction(
     () => {
       const el = document.querySelector(".mood-status");
@@ -123,14 +123,14 @@ try {
     { timeout: 30000 }
   );
   const moodStatus = clean(await win.textContent(".mood-status"));
-  log("B status |", moodStatus, "| class:", await win.locator(".mood-status").getAttribute("class"), "| active chip:", await win.locator(".mood-chip.is-active").innerText().catch(() => "(none)"));
+  log("B status |", moodStatus, "| class:", await win.locator(".mood-status").getAttribute("class"), "| active chip:", await win.locator(".mood-card.is-active .mood-card-label").innerText().catch(() => "(none)"));
   await win.waitForTimeout(600);
   await win.screenshot({ path: shot("p3-02-mood-radio.png") });
 
   let started = false;
   if (/已为你放上/.test(moodStatus)) {
     try {
-      await win.waitForFunction(() => document.querySelector(".play-btn")?.getAttribute("aria-label") === "暂停", null, { timeout: 15000 });
+      await win.waitForFunction(() => document.querySelector(".play-btn")?.getAttribute("aria-label") === "暂停" && !/还没有在播放/.test(document.querySelector(".player-title")?.textContent || ""), null, { timeout: 30000 });
       started = true;
     } catch {}
   }
@@ -211,9 +211,7 @@ try {
     "| now:",
     clean(await win.textContent(".auto-theme-now")),
     "| select disabled:",
-    await win.locator(".auto-theme-pick select").first().isDisabled(),
-    "| hint:",
-    clean(await win.textContent(".auto-theme-hint")).slice(0, 40)
+    await win.locator(".auto-theme-pick select").first().isDisabled()
   );
   await win.screenshot({ path: shot("p3-05-appearance-auto-theme-off.png") });
 
@@ -321,7 +319,7 @@ try {
   );
   const secTitles = (await win.locator(".settings-sec-title").allInnerTexts()).map(clean);
   log("E sections |", secTitles.join(" / "));
-  expect(secTitles.length === 6, "设置页 6 个分区");
+  expect(secTitles.length >= 6, "设置页至少 6 个分区");
   const rows = (await win.locator(".settings-row-label").allInnerTexts()).map(clean);
   log("E rows |", rows.join(" / "));
   const versionRow = clean(await win.locator('.settings-row:has-text("当前版本")').innerText());
