@@ -1,0 +1,469 @@
+import { app, dialog } from "electron";
+import fs from "node:fs";
+import path from "node:path";
+import { log } from "./logger";
+import { getSettings, patchSettings } from "./settings";
+import { deriveSafeTokens, isColorString, type TokenInput } from "./skinColor";
+import { readZip, writeZip, type ZipEntry } from "./zip";
+import type {
+  ResolvedSkin,
+  SkinAmbient,
+  SkinBackground,
+  SkinList,
+  SkinLyrics,
+  SkinMutation,
+  SkinPlayer,
+  SkinSummary,
+  SkinTokens,
+} from "../shared/types";
+
+export const BUILTIN_ID = "morning-fog";
+
+const DEFAULT_TOKENS: TokenInput = {
+  accent: "#2F8F7F",
+  accentTint: "#E6F2EF",
+  background: "#F6F8F7",
+  surface: "#FFFFFF",
+  border: "rgba(24,36,32,0.08)",
+  text: "#1E2A27",
+  textSecondary: "#5C6B67",
+  textMuted: "#8D9A96",
+  danger: "#C0504A",
+};
+
+const DEFAULT_BACKGROUND = { type: "solid" as const, value: "#F6F8F7", image: null, visibility: 1, autoContrast: true };
+const DEFAULT_PLAYER: SkinPlayer = { coverShape: "card", progressStyle: "line", vinylSpin: false };
+const DEFAULT_LYRICS: SkinLyrics = { align: "center", highlight: "karaoke", fontScale: 1 };
+const DEFAULT_AMBIENT: SkinAmbient = { motion: "none" };
+
+const BUILTIN_RAW: RawSkin = {
+  skinVersion: 1,
+  id: BUILTIN_ID,
+  name: "晨雾",
+  author: "FreeTune",
+  scheme: "light",
+  tokens: { ...DEFAULT_TOKENS },
+  background: { ...DEFAULT_BACKGROUND },
+  player: { ...DEFAULT_PLAYER },
+  lyrics: { ...DEFAULT_LYRICS },
+  ambient: { ...DEFAULT_AMBIENT },
+};
+
+interface RawSkin {
+  skinVersion: number;
+  id: string;
+  name: string;
+  author: string;
+  scheme: "light" | "dark";
+  tokens?: Partial<TokenInput>;
+  background?: Partial<SkinBackground>;
+  player?: Partial<SkinPlayer>;
+  lyrics?: Partial<SkinLyrics>;
+  ambient?: Partial<SkinAmbient>;
+}
+
+/* ---------- 校验：严格白名单，拒绝未知/危险字段 ---------- */
+
+const TOP_KEYS = ["skinVersion", "id", "name", "author", "scheme", "tokens", "background", "player", "lyrics", "ambient"];
+const TOKEN_KEYS = ["accent", "accentTint", "background", "surface", "border", "text", "textSecondary", "textMuted", "danger"];
+const BG_KEYS = ["type", "value", "image", "visibility", "autoContrast"];
+const PLAYER_KEYS = ["coverShape", "progressStyle", "vinylSpin"];
+const LYRICS_KEYS = ["align", "highlight", "fontScale"];
+const AMBIENT_KEYS = ["motion"];
+
+const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const IMAGE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
+const DANGEROUS_TEXT = /[<>{};\\]|url\s*\(|expression\s*\(|javascript:|@import|\u0000/i;
+
+function fail(msg: string): never {
+  throw new Error(`皮肤包无效：${msg}`);
+}
+
+function checkKeys(obj: unknown, allowed: string[], where: string): Record<string, unknown> {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) fail(`${where} 必须是对象`);
+  const rec = obj as Record<string, unknown>;
+  for (const key of Object.keys(rec)) {
+    if (key === "__proto__" || key === "prototype" || key === "constructor") fail(`${where} 含危险字段 ${key}`);
+    if (!allowed.includes(key)) fail(`${where} 含不支持的字段「${key}」`);
+  }
+  return rec;
+}
+
+function checkText(val: unknown, where: string, max: number): string {
+  if (typeof val !== "string") fail(`${where} 必须是文本`);
+  const s = val.trim();
+  if (!s || s.length > max) fail(`${where} 长度需在 1–${max} 之间`);
+  if (DANGEROUS_TEXT.test(s)) fail(`${where} 含不支持的字符`);
+  return s;
+}
+
+function checkColor(val: unknown, where: string): string {
+  if (typeof val !== "string" || !isColorString(val)) fail(`${where} 不是合法颜色（支持 #hex 或 rgb/rgba）`);
+  return val.trim();
+}
+
+function checkEnum<T extends string>(val: unknown, options: readonly T[], where: string): T {
+  if (typeof val !== "string" || !(options as readonly string[]).includes(val)) fail(`${where} 只能是 ${options.join(" / ")}`);
+  return val as T;
+}
+
+function checkNum(val: unknown, min: number, max: number, where: string): number {
+  if (typeof val !== "number" || !Number.isFinite(val) || val < min || val > max) fail(`${where} 需在 ${min}–${max} 之间`);
+  return val;
+}
+
+export function parseSkin(input: unknown): RawSkin {
+  const rec = checkKeys(input, TOP_KEYS, "skin.json");
+  if (rec.skinVersion !== 1) fail("skinVersion 仅支持 1");
+  const id = typeof rec.id === "string" ? rec.id.trim() : "";
+  if (!ID_RE.test(id)) fail("id 只能用小写字母、数字和连字符（2–40 位）");
+  const name = checkText(rec.name, "name", 40);
+  const author = rec.author === undefined ? "未知作者" : checkText(rec.author, "author", 40);
+  const scheme = checkEnum(rec.scheme, ["light", "dark"] as const, "scheme");
+
+  const out: RawSkin = { skinVersion: 1, id, name, author, scheme };
+
+  if (rec.tokens !== undefined) {
+    const t = checkKeys(rec.tokens, TOKEN_KEYS, "tokens");
+    const tokens: Partial<TokenInput> = {};
+    for (const key of TOKEN_KEYS) {
+      if (t[key] !== undefined) tokens[key as keyof TokenInput] = checkColor(t[key], `tokens.${key}`);
+    }
+    out.tokens = tokens;
+  }
+
+  if (rec.background !== undefined) {
+    const b = checkKeys(rec.background, BG_KEYS, "background");
+    const bg: Partial<SkinBackground> = {};
+    if (b.type !== undefined) bg.type = checkEnum(b.type, ["solid", "image"] as const, "background.type");
+    if (b.value !== undefined) bg.value = checkColor(b.value, "background.value");
+    if (b.image !== undefined && b.image !== null) {
+      if (typeof b.image !== "string" || !IMAGE_NAME_RE.test(b.image) || !IMAGE_EXT.has(path.extname(b.image).toLowerCase())) {
+        fail("background.image 只能是包内图片文件名（png/jpg/webp/gif/avif），不能带路径");
+      }
+      bg.image = b.image;
+    } else if (b.image === null) {
+      bg.image = null;
+    }
+    if (b.visibility !== undefined) bg.visibility = checkNum(b.visibility, 0, 1, "background.visibility");
+    if (b.autoContrast !== undefined) {
+      if (typeof b.autoContrast !== "boolean") fail("background.autoContrast 必须是布尔值");
+      bg.autoContrast = b.autoContrast;
+    }
+    out.background = bg;
+  }
+
+  if (rec.player !== undefined) {
+    const p = checkKeys(rec.player, PLAYER_KEYS, "player");
+    const player: Partial<SkinPlayer> = {};
+    if (p.coverShape !== undefined) player.coverShape = checkEnum(p.coverShape, ["card", "circle"] as const, "player.coverShape");
+    if (p.progressStyle !== undefined) player.progressStyle = checkEnum(p.progressStyle, ["line", "bar"] as const, "player.progressStyle");
+    if (p.vinylSpin !== undefined) {
+      if (typeof p.vinylSpin !== "boolean") fail("player.vinylSpin 必须是布尔值");
+      player.vinylSpin = p.vinylSpin;
+    }
+    out.player = player;
+  }
+
+  if (rec.lyrics !== undefined) {
+    const l = checkKeys(rec.lyrics, LYRICS_KEYS, "lyrics");
+    const lyrics: Partial<SkinLyrics> = {};
+    if (l.align !== undefined) lyrics.align = checkEnum(l.align, ["center", "left"] as const, "lyrics.align");
+    if (l.highlight !== undefined) lyrics.highlight = checkEnum(l.highlight, ["karaoke", "plain"] as const, "lyrics.highlight");
+    if (l.fontScale !== undefined) lyrics.fontScale = checkNum(l.fontScale, 0.75, 1.5, "lyrics.fontScale");
+    out.lyrics = lyrics;
+  }
+
+  if (rec.ambient !== undefined) {
+    const a = checkKeys(rec.ambient, AMBIENT_KEYS, "ambient");
+    const ambient: Partial<SkinAmbient> = {};
+    if (a.motion !== undefined) ambient.motion = checkEnum(a.motion, ["none", "subtle"] as const, "ambient.motion");
+    out.ambient = ambient;
+  }
+
+  return out;
+}
+
+/* ---------- 解析与落盘 ---------- */
+
+function skinsDir(): string {
+  return path.join(app.getPath("userData"), "skins");
+}
+
+function readImageDataUrl(file: string): string | null {
+  try {
+    const ext = path.extname(file).toLowerCase();
+    if (!IMAGE_EXT.has(ext)) return null;
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size === 0 || st.size > 8 * 1024 * 1024) return null;
+    const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : `image/${ext.slice(1)}`;
+    return `data:${mime};base64,${fs.readFileSync(file).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+function findCover(dir: string): string | null {
+  for (const name of ["cover.png", "cover.jpg", "cover.jpeg", "cover.webp"]) {
+    const data = readImageDataUrl(path.join(dir, name));
+    if (data) return data;
+  }
+  return null;
+}
+
+function resolveSkin(raw: RawSkin, dir: string | null, builtin: boolean): ResolvedSkin {
+  const tokensIn: TokenInput = { ...DEFAULT_TOKENS, ...(raw.tokens ?? {}) };
+  const bgRaw = { ...DEFAULT_BACKGROUND, ...(raw.background ?? {}) };
+  let wallpaper: string | null = null;
+  if (dir && bgRaw.image) {
+    const name = path.basename(String(bgRaw.image));
+    wallpaper = readImageDataUrl(path.join(dir, name));
+  }
+  const type: SkinBackground["type"] = bgRaw.type === "image" && wallpaper ? "image" : "solid";
+  const value = bgRaw.value;
+  const bgBase = type === "solid" ? value : tokensIn.background;
+  const autoContrast = bgRaw.autoContrast !== false;
+  const derived = deriveSafeTokens({ ...tokensIn, background: bgBase }, raw.scheme, autoContrast);
+
+  const tokens: SkinTokens = {
+    accent: tokensIn.accent,
+    accentTint: tokensIn.accentTint,
+    background: bgBase,
+    surface: tokensIn.surface,
+    border: tokensIn.border,
+    text: derived.text,
+    textSecondary: derived.textSecondary,
+    textMuted: derived.textMuted,
+    danger: tokensIn.danger,
+    accentText: derived.accentText,
+    onAccent: derived.onAccent,
+    borderStrong: derived.borderStrong,
+    hover: derived.hover,
+    activePress: derived.activePress,
+  };
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    author: raw.author,
+    scheme: raw.scheme,
+    builtin,
+    tokens,
+    background: {
+      type,
+      value,
+      image: type === "image" ? wallpaper : null,
+      visibility: Math.min(1, Math.max(0, bgRaw.visibility)),
+      autoContrast,
+    },
+    cover: dir ? findCover(dir) : null,
+    player: { ...DEFAULT_PLAYER, ...(raw.player ?? {}) },
+    lyrics: { ...DEFAULT_LYRICS, ...(raw.lyrics ?? {}) },
+    ambient: { ...DEFAULT_AMBIENT, ...(raw.ambient ?? {}) },
+  };
+}
+
+function canonicalDef(raw: RawSkin, imageName: string | null): RawSkin & { tokens: TokenInput } {
+  return {
+    skinVersion: 1,
+    id: raw.id,
+    name: raw.name,
+    author: raw.author,
+    scheme: raw.scheme,
+    tokens: { ...DEFAULT_TOKENS, ...(raw.tokens ?? {}) },
+    background: { ...DEFAULT_BACKGROUND, ...(raw.background ?? {}), image: imageName },
+    player: { ...DEFAULT_PLAYER, ...(raw.player ?? {}) },
+    lyrics: { ...DEFAULT_LYRICS, ...(raw.lyrics ?? {}) },
+    ambient: { ...DEFAULT_AMBIENT, ...(raw.ambient ?? {}) },
+  };
+}
+
+function readCustomSkinDir(dir: string): RawSkin | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, "skin.json"), "utf8")) as unknown;
+    return parseSkin(parsed);
+  } catch (e) {
+    log("skin", `跳过损坏的皮肤目录 ${path.basename(dir)}：${e instanceof Error ? e.message : e}`);
+    return null;
+  }
+}
+
+export function listSkins(): SkinList {
+  const activeId = getActiveSkin().id;
+  const skins: SkinSummary[] = [
+    {
+      id: BUILTIN_ID,
+      name: BUILTIN_RAW.name,
+      author: BUILTIN_RAW.author,
+      scheme: BUILTIN_RAW.scheme,
+      builtin: true,
+      cover: null,
+    },
+  ];
+  const root = skinsDir();
+  if (fs.existsSync(root)) {
+    const dirs = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && ID_RE.test(d.name))
+      .map((d) => d.name)
+      .sort();
+    for (const name of dirs) {
+      const dir = path.join(root, name);
+      const raw = readCustomSkinDir(dir);
+      if (!raw || raw.id !== name) continue;
+      skins.push({
+        id: raw.id,
+        name: raw.name,
+        author: raw.author,
+        scheme: raw.scheme,
+        builtin: false,
+        cover: findCover(dir),
+      });
+    }
+  }
+  return { activeId, skins };
+}
+
+function customSkin(id: string): ResolvedSkin | null {
+  if (!ID_RE.test(id)) return null;
+  const dir = path.join(skinsDir(), id);
+  const raw = readCustomSkinDir(dir);
+  if (!raw || raw.id !== id) return null;
+  return resolveSkin(raw, dir, false);
+}
+
+export function getActiveSkin(): ResolvedSkin {
+  const id = getSettings().activeSkin || BUILTIN_ID;
+  if (id !== BUILTIN_ID) {
+    const found = customSkin(id);
+    if (found) return found;
+  }
+  return resolveSkin(BUILTIN_RAW, null, true);
+}
+
+export function applySkin(id: string): SkinMutation {
+  if (id !== BUILTIN_ID && !customSkin(id)) throw new Error(`找不到皮肤：${id}`);
+  patchSettings({ activeSkin: id });
+  return { skin: getActiveSkin(), list: listSkins() };
+}
+
+export function removeSkin(id: string): SkinMutation {
+  if (id === BUILTIN_ID) throw new Error("内置皮肤不能删除");
+  if (!ID_RE.test(id)) throw new Error(`找不到皮肤：${id}`);
+  const dir = path.join(skinsDir(), id);
+  if (!fs.existsSync(dir)) throw new Error(`找不到皮肤：${id}`);
+  if (getSettings().activeSkin === id) patchSettings({ activeSkin: BUILTIN_ID });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { skin: getActiveSkin(), list: listSkins() };
+}
+
+function parseSkinJson(text: string): RawSkin {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    fail("skin.json 不是有效的 JSON");
+  }
+  return parseSkin(parsed);
+}
+
+/** 从文件安装皮肤（.fskin / .zip / skin.json），安装后立即生效 */
+export function importSkinFile(filePath: string): SkinMutation {
+  if (!filePath || typeof filePath !== "string") throw new Error("没有选择皮肤文件");
+  if (!fs.existsSync(filePath)) throw new Error("皮肤文件不存在");
+  const ext = path.extname(filePath).toLowerCase();
+  let raw: RawSkin;
+  let entries: ZipEntry[] = [];
+
+  if (ext === ".json") {
+    raw = parseSkinJson(fs.readFileSync(filePath, "utf8"));
+  } else if (ext === ".fskin" || ext === ".zip") {
+    entries = readZip(fs.readFileSync(filePath));
+    const jsonEntry = entries
+      .filter((e) => e.name === "skin.json" || e.name.endsWith("/skin.json"))
+      .sort((a, b) => a.name.length - b.name.length)[0];
+    if (!jsonEntry) throw new Error("皮肤包里没有 skin.json");
+    if (jsonEntry.data.length > 64 * 1024) throw new Error("skin.json 过大");
+    raw = parseSkinJson(jsonEntry.data.toString("utf8"));
+  } else {
+    throw new Error("只支持 .fskin、.zip 或 skin.json 文件");
+  }
+
+  if (raw.id === BUILTIN_ID) {
+    throw new Error("皮肤 id「morning-fog」是内置皮肤保留 id，请修改 skin.json 的 id 后再导入");
+  }
+
+  let imageName: string | null = raw.background?.image ?? null;
+  let wallpaperEntry: ZipEntry | undefined;
+  if (imageName) {
+    wallpaperEntry = entries.find((e) => e.name === imageName);
+    if (!wallpaperEntry) imageName = null;
+  }
+  const coverEntry = entries.find((e) => /^cover\.(png|jpe?g|webp)$/i.test(e.name));
+
+  const dir = path.join(skinsDir(), raw.id);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "skin.json"), JSON.stringify(canonicalDef(raw, imageName), null, 2), "utf8");
+  if (wallpaperEntry && imageName) fs.writeFileSync(path.join(dir, imageName), wallpaperEntry.data);
+  if (coverEntry) fs.writeFileSync(path.join(dir, coverEntry.name.toLowerCase()), coverEntry.data);
+
+  patchSettings({ activeSkin: raw.id });
+  log("skin", `已安装皮肤 ${raw.id}（${raw.name}）← ${path.basename(filePath)}`);
+  return { skin: getActiveSkin(), list: listSkins() };
+}
+
+/** 通过系统文件对话框导入（取消时返回 null） */
+export async function importSkinInteractive(): Promise<SkinMutation | null> {
+  const res = await dialog.showOpenDialog({
+    title: "导入皮肤包",
+    properties: ["openFile"],
+    filters: [{ name: "FreeTune 皮肤包", extensions: ["fskin", "zip", "json"] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return importSkinFile(res.filePaths[0]);
+}
+
+/** 导出具体皮肤为 .fskin（stored zip），取消时返回 false */
+export async function exportSkinFile(id: string): Promise<{ saved: boolean; path?: string }> {
+  let raw: RawSkin;
+  let dir: string | null = null;
+  let imageName: string | null = null;
+  if (id === BUILTIN_ID) {
+    raw = BUILTIN_RAW;
+  } else {
+    dir = path.join(skinsDir(), id);
+    const parsed = ID_RE.test(id) ? readCustomSkinDir(dir) : null;
+    if (!parsed || parsed.id !== id) throw new Error(`找不到皮肤：${id}`);
+    raw = parsed;
+    imageName = parsed.background?.image ?? null;
+  }
+  const res = await dialog.showSaveDialog({
+    title: "导出皮肤包",
+    defaultPath: path.join(app.getPath("downloads"), `${id}.fskin`),
+    filters: [{ name: "FreeTune 皮肤包", extensions: ["fskin"] }],
+  });
+  if (res.canceled || !res.filePath) return { saved: false };
+
+  const files: ZipEntry[] = [
+    { name: "skin.json", data: Buffer.from(JSON.stringify(canonicalDef(raw, imageName), null, 2), "utf8") },
+  ];
+  if (dir) {
+    if (imageName) {
+      const wp = path.join(dir, path.basename(imageName));
+      if (fs.existsSync(wp)) files.push({ name: path.basename(imageName), data: fs.readFileSync(wp) });
+    }
+    for (const name of ["cover.png", "cover.jpg", "cover.jpeg", "cover.webp"]) {
+      const cp = path.join(dir, name);
+      if (fs.existsSync(cp)) {
+        files.push({ name, data: fs.readFileSync(cp) });
+        break;
+      }
+    }
+  }
+  const out = res.filePath.toLowerCase().endsWith(".fskin") ? res.filePath : `${res.filePath}.fskin`;
+  fs.writeFileSync(out, writeZip(files));
+  log("skin", `已导出皮肤 ${id} → ${out}`);
+  return { saved: true, path: out };
+}

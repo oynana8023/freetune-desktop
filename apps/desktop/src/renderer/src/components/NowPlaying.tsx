@@ -7,6 +7,7 @@ import {
   Minimize2,
   Music2,
   Pause,
+  PictureInPicture2,
   Play,
   Repeat,
   Repeat1,
@@ -38,6 +39,7 @@ interface Props {
   lyricError: string | null;
   lyricLines: LyricLine[];
   queueOpen: boolean;
+  desktopLyricsOpen: boolean;
   onClose: () => void;
   onToggle: () => void;
   onPrev: () => void;
@@ -48,6 +50,7 @@ interface Props {
   onCycleRepeat: () => void;
   onToggleFavorite: () => void;
   onToggleQueue: () => void;
+  onToggleDesktopLyrics: () => void;
 }
 
 /** L2 全窗播放舞台：左 38.2% 封面卡 + 右 61.8% 歌词列；可切 L2.5 沉浸歌词 */
@@ -66,6 +69,7 @@ export function NowPlaying(props: Props) {
     lyricError,
     lyricLines,
     queueOpen,
+    desktopLyricsOpen,
     onClose,
     onToggle,
     onPrev,
@@ -76,6 +80,7 @@ export function NowPlaying(props: Props) {
     onCycleRepeat,
     onToggleFavorite,
     onToggleQueue,
+    onToggleDesktopLyrics,
   } = props;
 
   const [immersive, setImmersive] = useState(false);
@@ -181,6 +186,16 @@ export function NowPlaying(props: Props) {
       <header className="stage-head">
         <span className="stage-kicker">正在播放</span>
         <div className="stage-head-actions">
+          <button
+            type="button"
+            className={`btn-quiet stage-imm-btn${desktopLyricsOpen ? " is-on" : ""}`}
+            onClick={onToggleDesktopLyrics}
+            aria-label="桌面歌词"
+            aria-pressed={desktopLyricsOpen}
+          >
+            <PictureInPicture2 size={14} strokeWidth={1.5} aria-hidden />
+            桌面歌词
+          </button>
           {immersive ? (
             <>
               <button
@@ -231,7 +246,7 @@ export function NowPlaying(props: Props) {
         {item && (
           <section className="stage-left" aria-label="歌曲信息">
             <div
-              className="stage-cover"
+              className={`stage-cover${playing ? " is-playing" : ""}`}
               ref={coverRef}
               onMouseMove={onCoverMove}
               onMouseLeave={onCoverLeave}

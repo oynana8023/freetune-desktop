@@ -15,6 +15,7 @@
   --text-muted: #8d9a96;
   --accent: #2f8f7f;
   --accent-text: #1f6e60;
+  --on-accent: #ffffff;
   --accent-tint: #e6f2ef;
   --danger: #c0504a;
   --hover: rgba(24, 36, 32, 0.04);
@@ -213,7 +214,7 @@ select {
   padding: 0 16px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;
@@ -906,7 +907,7 @@ select {
   height: 40px;
   border-radius: 50%;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   transition:
     background var(--dur-instant) var(--ease),
     transform var(--dur-instant) var(--ease);
@@ -1325,7 +1326,7 @@ select {
   width: 100%;
   padding: 8px 4px;
   border-radius: var(--radius-sm);
-  font-size: var(--fs-lg);
+  font-size: calc(var(--fs-lg) * var(--lyrics-scale, 1));
   line-height: 1.5;
   color: var(--text-muted);
   text-align: left;
@@ -1338,7 +1339,7 @@ select {
 
 .stage-line.is-current {
   padding: 10px 4px;
-  font-size: var(--fs-2xl);
+  font-size: calc(var(--fs-2xl) * var(--lyrics-scale, 1));
   font-weight: 500;
   line-height: 1.4;
 }
@@ -1473,7 +1474,7 @@ select {
 
 .stage.is-immersive .stage-line.is-current {
   padding: 14px 4px;
-  font-size: var(--imm-size, 40px);
+  font-size: calc(var(--imm-size, 40px) * var(--lyrics-scale, 1));
   line-height: 1.35;
 }
 
@@ -1552,7 +1553,7 @@ select {
   padding: 8px 14px;
   border-radius: 10px;
   background: var(--text);
-  color: #ffffff;
+  color: var(--surface);
   font-size: var(--fs-sm);
   box-shadow: var(--shadow-pop);
   animation: toast-in var(--dur-fast) var(--ease);
@@ -1679,4 +1680,323 @@ select {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- 侧栏底部入口 ---------- */
+
+.side-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+/* ---------- 皮肤包生效（data-* 由 App 根节点给出） ---------- */
+
+.skin-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.app[data-motion="subtle"] .skin-wallpaper {
+  animation: wallpaper-drift 24s ease-in-out infinite alternate;
+}
+
+.app[data-cover-shape="circle"] .stage-cover {
+  border-radius: 50%;
+}
+
+.app[data-vinyl-spin="on"] .stage-cover.is-playing img {
+  animation: vinyl-spin 18s linear infinite;
+}
+
+.app[data-lyrics-align="left"] .stage.is-immersive .stage-line {
+  text-align: left;
+}
+
+.app[data-lyrics-highlight="plain"] .stage-line.is-current .stage-line-text {
+  background-image: none;
+  color: var(--accent-text);
+  -webkit-text-fill-color: var(--accent-text);
+}
+
+.app[data-progress-style="bar"] .stage-progress-row .seek {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.stage-imm-btn.is-on {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wallpaper-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.035);
+  }
+}
+
+/* ---------- 外观页（皮肤包） ---------- */
+
+.appearance-lead {
+  margin: -8px 0 24px;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.skin-current {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px;
+  margin-bottom: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.skin-preview {
+  flex: none;
+  width: 148px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.skin-preview-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 88px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid;
+}
+
+.skin-preview-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.skin-preview-line {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.skin-preview-line.is-short {
+  width: 56%;
+}
+
+.skin-current-meta {
+  min-width: 0;
+}
+
+.skin-current-label {
+  margin: 0 0 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.skin-current-name {
+  margin: 0 0 4px;
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.skin-current-sub {
+  margin: 0 0 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.skin-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.skin-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.skin-swatch-chip {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+}
+
+.skin-section {
+  margin-bottom: 28px;
+}
+
+.skin-section-title {
+  margin: 0 0 12px;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-instant) var(--ease);
+}
+
+.skin-card:hover {
+  border-color: var(--border-strong);
+}
+
+.skin-card.is-active {
+  border-color: var(--accent);
+}
+
+.skin-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.skin-card-cover {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  overflow: hidden;
+}
+
+.skin-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.skin-card-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.skin-card-name {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skin-card-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skin-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.skin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.skin-act {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+
+.skin-act.is-danger,
+.skin-act.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.skin-import {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  transition:
+    border-color var(--dur-instant) var(--ease),
+    background var(--dur-instant) var(--ease);
+}
+
+.skin-import.is-dragging {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.skin-import .skin-section-title {
+  margin-bottom: 4px;
+}
+
+.skin-import-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }

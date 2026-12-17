@@ -1,0 +1,205 @@
+/* 桌面歌词悬窗：无边框透明窗口内的圆角面板；颜色变量来自当前皮肤 */
+:root {
+  --bg: #f6f8f7;
+  --surface: #ffffff;
+  --border: rgba(24, 36, 32, 0.12);
+  --text: #1e2a27;
+  --text-secondary: #5c6b67;
+  --text-muted: #8d9a96;
+  --accent: #2f8f7f;
+  --accent-text: #1f6e60;
+  --on-accent: #ffffff;
+  --accent-tint: #e6f2ef;
+  --hover: rgba(24, 36, 32, 0.06);
+  --font: "MiSans", "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei UI",
+    "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: transparent;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dlw {
+  height: 100%;
+  padding: 8px;
+  display: flex;
+}
+
+.dlw-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 24px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) calc(var(--dlw-alpha, 0.85) * 100%), transparent);
+  box-shadow: 0 8px 24px rgba(12, 18, 16, 0.14);
+  -webkit-app-region: drag;
+}
+
+.dlw-cur-wrap {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 卡拉OK：硬边界两段实色，无装饰渐变 */
+.dlw-cur {
+  display: block;
+  font-size: var(--dlw-font, 28px);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(90deg, var(--accent-text) calc(var(--p, 0) * 100%), var(--text-muted) 0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.dlw-cur.is-plain {
+  background-image: none;
+  color: var(--text);
+  -webkit-text-fill-color: var(--text);
+}
+
+.dlw-next {
+  margin: 0;
+  font-size: calc(var(--dlw-font, 28px) * 0.58);
+  line-height: 1.4;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlw-empty {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.dlw-ctrl {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.dlw:hover .dlw-ctrl,
+.dlw:focus-within .dlw-ctrl {
+  opacity: 1;
+}
+
+.dlw.is-locked .dlw-ctrl {
+  display: none;
+}
+
+.dlw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.dlw-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dlw-range {
+  width: 72px;
+  height: 26px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dlw-lock-hint {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  opacity: 0.45;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.dlw.is-armed .dlw-lock-hint,
+.dlw-lock-hint:hover {
+  opacity: 1;
+  background: var(--hover);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,6 +1,6 @@
-import { Compass, Library, Search } from "lucide-react";
+import { Compass, Library, Palette, Search } from "lucide-react";
 
-export type View = "discover" | "search" | "library";
+export type View = "discover" | "search" | "library" | "appearance";
 
 interface Props {
   view: View;
@@ -35,6 +35,17 @@ export function Sidebar({ view, pluginCount, onNavigate }: Props) {
         ))}
       </nav>
       <div className="side-spacer" />
+      <div className="side-bottom">
+        <button
+          type="button"
+          className={`side-item${view === "appearance" ? " active" : ""}`}
+          aria-current={view === "appearance" ? "page" : undefined}
+          onClick={() => onNavigate("appearance")}
+        >
+          <Palette size={18} strokeWidth={1.5} aria-hidden />
+          <span className="side-text">外观</span>
+        </button>
+      </div>
       <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : "正在连接音源…"}</p>
     </aside>
   );

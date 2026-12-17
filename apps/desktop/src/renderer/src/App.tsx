@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { City, LibraryData, MusicItem, PluginMeta, Settings, WeatherNow } from "../../shared/types";
+import type {
+  City,
+  DesktopLyricsState,
+  LibraryData,
+  MusicItem,
+  PluginMeta,
+  ResolvedSkin,
+  Settings,
+  SkinSummary,
+  WeatherNow,
+} from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
 import { parseLrc, type LyricLine } from "./lrc";
+import { applySkinVariables, lyricTheme } from "./skin";
 import { Sidebar, type View } from "./components/Sidebar";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { LyricDrawer } from "./components/LyricDrawer";
@@ -12,6 +23,7 @@ import { Toasts, type ToastItem } from "./components/Toasts";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { AppearancePage } from "./pages/AppearancePage";
 import { LocationDialog } from "./weather/LocationDialog";
 
 export default function App() {
@@ -38,6 +50,140 @@ export default function App() {
       setWeather(null);
     }
   }, []);
+
+  // ---- 皮肤包 ----
+  const [skins, setSkins] = useState<SkinSummary[]>([]);
+  const [activeSkinId, setActiveSkinId] = useState("morning-fog");
+  const [skin, setSkin] = useState<ResolvedSkin | null>(null);
+
+  const applySkinState = useCallback((s: ResolvedSkin) => {
+    applySkinVariables(s);
+    setSkin(s);
+    setActiveSkinId(s.id);
+  }, []);
+
+  const refreshSkins = useCallback(async () => {
+    try {
+      const list = unwrap(await window.freetune.skin.list());
+      setSkins(list.skins);
+      setActiveSkinId(list.activeId);
+    } catch {
+      // 列表刷新失败不打断主流程
+    }
+  }, []);
+
+  const handleApplySkin = useCallback(
+    async (id: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.apply(id));
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+        toast(`已切换到「${r.skin.name}」`);
+      } catch (e) {
+        toast(`切换皮肤失败：${errMessage(e)}`);
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  const handleImportSkin = useCallback(
+    async (filePath?: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.import(filePath));
+        if (!r) return;
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+        toast(`已安装并应用皮肤「${r.skin.name}」`);
+      } catch (e) {
+        toast(`导入皮肤失败：${errMessage(e)}`);
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  const handleExportSkin = useCallback(
+    async (id: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.export(id));
+        if (r.saved) toast("皮肤包已导出");
+      } catch (e) {
+        toast(`导出失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
+
+  const handleRemoveSkin = useCallback(
+    async (id: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.remove(id));
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+        toast("已删除皮肤");
+      } catch (e) {
+        toast(`删除失败：${errMessage(e)}`);
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const active = unwrap(await window.freetune.skin.active());
+        if (!cancelled) applySkinState(active);
+      } catch (e) {
+        if (!cancelled) toast(`读取皮肤失败：${errMessage(e)}`);
+      }
+      try {
+        const list = unwrap(await window.freetune.skin.list());
+        if (!cancelled) {
+          setSkins(list.skins);
+          setActiveSkinId(list.activeId);
+        }
+      } catch {
+        // 忽略
+      }
+    })();
+    const offSkin = window.freetune.skin.onChanged((s) => {
+      applySkinState(s);
+      void refreshSkins();
+    });
+    return () => {
+      cancelled = true;
+      offSkin();
+    };
+  }, [applySkinState, refreshSkins, toast]);
+
+  // ---- 桌面歌词悬窗 ----
+  const [lyricWinOpen, setLyricWinOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.freetune.lyricWin
+      .isOpen()
+      .then((r) => {
+        if (!cancelled && r.ok) setLyricWinOpen(r.data);
+      })
+      .catch(() => {});
+    const off = window.freetune.lyricWin.onOpenChange((open) => setLyricWinOpen(open));
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, []);
+
+  const toggleDesktopLyrics = useCallback(async () => {
+    try {
+      setLyricWinOpen(unwrap(await window.freetune.lyricWin.toggle()));
+    } catch (e) {
+      toast(`桌面歌词开关失败：${errMessage(e)}`);
+    }
+  }, [toast]);
 
   // ---- 音乐库 ----
   const [favorites, setFavorites] = useState<MusicItem[]>([]);
@@ -370,6 +516,19 @@ export default function App() {
     };
   }, [currentItem]);
 
+  // 桌面歌词悬窗状态同步（歌词、进度、主题）
+  useEffect(() => {
+    const state: DesktopLyricsState = {
+      title: currentItem?.title ?? "",
+      artist: currentItem?.artist ?? "",
+      lines: lyricLines,
+      currentTime,
+      playing,
+      theme: skin ? lyricTheme(skin) : {},
+    };
+    window.freetune.lyricWin.pushState(state);
+  }, [currentItem, lyricLines, currentTime, playing, skin]);
+
   const currentSourceName = useMemo(() => {
     if (!currentItem) return "";
     return plugins.find((p) => p.platform === currentItem.platform)?.name ?? currentItem.platform;
@@ -378,7 +537,23 @@ export default function App() {
   const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      data-scheme={skin?.scheme ?? "light"}
+      data-cover-shape={skin?.player.coverShape ?? "card"}
+      data-vinyl-spin={skin?.player.vinylSpin ? "on" : "off"}
+      data-progress-style={skin?.player.progressStyle ?? "line"}
+      data-lyrics-align={skin?.lyrics.align ?? "center"}
+      data-lyrics-highlight={skin?.lyrics.highlight ?? "karaoke"}
+      data-motion={skin?.ambient.motion ?? "none"}
+    >
+      {skin?.background.image && (
+        <div
+          className="skin-wallpaper"
+          aria-hidden
+          style={{ backgroundImage: `url("${skin.background.image}")`, opacity: skin.background.visibility }}
+        />
+      )}
       <div className="workspace">
         <Sidebar view={view} pluginCount={plugins.length} onNavigate={setView} />
         <main className="content">
@@ -405,7 +580,7 @@ export default function App() {
               }}
               onToggleFavorite={(item) => void toggleFavorite(item)}
             />
-          ) : (
+          ) : view === "library" ? (
             <LibraryPage
               favorites={favorites}
               history={history}
@@ -417,6 +592,17 @@ export default function App() {
               }}
               onToggleFavorite={(item) => void toggleFavorite(item)}
               onClearHistory={() => void clearHistory()}
+            />
+          ) : (
+            <AppearancePage
+              skins={skins}
+              activeId={activeSkinId}
+              activeSkin={skin}
+              onApply={(id) => void handleApplySkin(id)}
+              onImport={() => void handleImportSkin()}
+              onImportPath={(p) => void handleImportSkin(p)}
+              onExport={(id) => void handleExportSkin(id)}
+              onRemove={(id) => void handleRemoveSkin(id)}
             />
           )}
         </main>
@@ -475,6 +661,7 @@ export default function App() {
           lyricError={lyricError}
           lyricLines={lyricLines}
           queueOpen={queueOpen}
+          desktopLyricsOpen={lyricWinOpen}
           onClose={closeStage}
           onToggle={togglePlay}
           onPrev={() => step(-1)}
@@ -485,6 +672,7 @@ export default function App() {
           onCycleRepeat={cycleRepeat}
           onToggleFavorite={() => currentItem && void toggleFavorite(currentItem)}
           onToggleQueue={toggleQueue}
+          onToggleDesktopLyrics={() => void toggleDesktopLyrics()}
         />
       )}
 
