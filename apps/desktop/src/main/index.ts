@@ -85,6 +85,17 @@ function registerIpc(): void {
 
 app.setName("FreeTune");
 
+// 运行数据不落 C 盘：显式指定，打包后放 exe 旁边的 FreeTuneData/，开发态放 apps/desktop/.userdata/
+function resolveDataDir(): string {
+  if (process.env.FREETUNE_DATA_DIR) return process.env.FREETUNE_DATA_DIR;
+  if (app.isPackaged) {
+    const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
+    return path.join(portableDir || path.dirname(app.getPath("exe")), "FreeTuneData");
+  }
+  return path.join(app.getAppPath(), ".userdata");
+}
+app.setPath("userData", resolveDataDir());
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();

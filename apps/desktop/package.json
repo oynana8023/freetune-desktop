@@ -4,12 +4,47 @@
   "version": "0.1.0",
   "private": true,
   "description": "FreeTune 桌面端（Electron）",
+  "author": "FreeTune",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "package": "electron-builder --win --x64",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "build": {
+    "appId": "com.freetune.desktop",
+    "productName": "FreeTune",
+    "electronVersion": "38.8.6",
+    "electronDist": "../../node_modules/electron/dist",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "FreeTune-${version}-portable.exe"
+    }
   },
   "dependencies": {
     "@freetune/hub": "*",
@@ -29,6 +64,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^38.0.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^4.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.1.0"
