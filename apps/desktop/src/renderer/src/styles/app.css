@@ -6604,3 +6604,96 @@ html[data-reduce-motion="true"] *::after {
   margin-bottom: 6px;
   object-fit: contain;
 }
+
+/* ============================================================
+   自定义背景图：区域自适应配色 + 液态玻璃面板
+   导入图片后由主进程按 3×3 区域取色，自动选择明暗方案、玻璃底色、
+   文字色与壁纸遮罩；这里负责把面板做成半透明液态玻璃质感。
+   ============================================================ */
+
+.skin-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.app[data-wallpaper="true"] .sidebar,
+.app[data-wallpaper="true"] .player,
+.app[data-wallpaper="true"] .skin-section,
+.app[data-wallpaper="true"] .skin-current,
+.app[data-wallpaper="true"] .skin-side-item,
+.app[data-wallpaper="true"] .skin-card,
+.app[data-wallpaper="true"] .skin-import,
+.app[data-wallpaper="true"] .settings-card,
+.app[data-wallpaper="true"] .hero-card,
+.app[data-wallpaper="true"] .mood-card,
+.app[data-wallpaper="true"] .rank-card,
+.app[data-wallpaper="true"] .report-card,
+.app[data-wallpaper="true"] .report-tile,
+.app[data-wallpaper="true"] .pc-card,
+.app[data-wallpaper="true"] .pc-sub-card,
+.app[data-wallpaper="true"] .auto-theme,
+.app[data-wallpaper="true"] .modal,
+.app[data-wallpaper="true"] .drawer,
+.app[data-wallpaper="true"] .lib-tabs,
+.app[data-wallpaper="true"] .discover-search,
+.app[data-wallpaper="true"] .search-bar,
+.app[data-wallpaper="true"] .free-search,
+.app[data-wallpaper="true"] .ctx-menu,
+.app[data-wallpaper="true"] .weather-pop,
+.app[data-wallpaper="true"] .chip-pop,
+.app[data-wallpaper="true"] .stage-quality-menu,
+.app[data-wallpaper="true"] .source-switch-menu,
+.app[data-wallpaper="true"] .pc-dialog,
+.app[data-wallpaper="true"] .skin-select,
+.app[data-wallpaper="true"] .skin-rename-input,
+.app[data-wallpaper="true"] .tag-chip {
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(1.45);
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(1.45);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.55)),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 10px 30px var(--glass-shadow, rgba(24, 40, 35, 0.1));
+}
+
+.app[data-wallpaper="true"] .sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.app[data-wallpaper="true"] .player {
+  border-top: 1px solid var(--border);
+}
+
+/* 舞台（沉浸播放）同样用玻璃层托底，替代原来的纯色盖层 */
+.app[data-wallpaper="true"] .stage.has-wallpaper::before {
+  background: var(--surface);
+  opacity: 1;
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  backdrop-filter: blur(28px) saturate(1.35);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.5));
+}
+
+/* 玻璃面板内部的输入/分段控件改用轻透明底，避免出现实心色块 */
+.app[data-wallpaper="true"] :is(
+    .weather-city-form input,
+    .settings-city-form input,
+    .import-input,
+    .login-textarea,
+    .pc-sub-input,
+    .pc-pick-row,
+    .search-source,
+    .chip-more-btn,
+    .skin-font-chip,
+    .skin-seg,
+    .pc-cap
+  ) {
+  background: var(--hover);
+}
+
+.skin-bg-adapt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}

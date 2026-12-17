@@ -22,6 +22,11 @@ export function applySkinVariables(skin: ResolvedSkin): void {
   const root = document.documentElement.style;
   for (const [key, cssVar] of TOKEN_VARS) root.setProperty(cssVar, skin.tokens[key]);
   root.setProperty("--lyrics-scale", String(skin.lyrics.fontScale));
+  // 自定义背景图的液态玻璃高光/阴影：浅色玻璃用亮边，深色玻璃用柔亮边
+  const dark = skin.scheme === "dark";
+  root.setProperty("--glass-highlight", dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.62)");
+  root.setProperty("--glass-shadow", dark ? "rgba(0,0,0,0.32)" : "rgba(24,40,35,0.10)");
+  root.setProperty("--glass-blur", skin.background.image ? "22px" : "0px");
   document.documentElement.dataset.skin = skin.id;
 }
 

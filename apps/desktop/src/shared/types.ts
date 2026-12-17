@@ -337,6 +337,19 @@ export interface SkinAmbient {
   motion: "none" | "subtle";
 }
 
+/** 导入背景图后按 3×3 区域分析出的配色结果（主进程派生，供渲染层做玻璃面板与遮罩） */
+export interface SkinBackgroundAnalysis {
+  scheme: "light" | "dark";
+  /** 9 个区域的平均色（行优先：左上 → 右下） */
+  regions: { color: string; luminance: number }[];
+  average: string;
+  /** 选出的玻璃底色与不透明度 */
+  glass: string;
+  glassAlpha: number;
+  /** 壁纸上的可读性遮罩色 rgba */
+  scrim: string;
+}
+
 export interface ResolvedSkin {
   id: string;
   name: string;
@@ -345,6 +358,7 @@ export interface ResolvedSkin {
   builtin: boolean;
   tokens: SkinTokens;
   background: SkinBackground;
+  backgroundAnalysis: SkinBackgroundAnalysis | null;
   cover: string | null;
   player: SkinPlayer;
   lyrics: SkinLyrics;

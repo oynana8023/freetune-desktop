@@ -295,6 +295,13 @@ export function AppearancePage({
                   </div>
                 </div>
                 <p className="skin-bg-note">背景全局生效，所有页面共用同一张图片；也可直接拖入图片。</p>
+                {hasBgImage && bg?.image && activeSkin.backgroundAnalysis && (
+                  <p className="skin-bg-adapt" role="status">
+                    已按图片区域自动配色：
+                    {activeSkin.backgroundAnalysis.scheme === "dark" ? "深色液态玻璃" : "浅色液态玻璃"}
+                    ，文字自动适配对比度
+                  </p>
+                )}
                 <div className="skin-bg-sliders">
                   <label className="skin-slider-row">
                     <span className="skin-slider-label">透明度</span>

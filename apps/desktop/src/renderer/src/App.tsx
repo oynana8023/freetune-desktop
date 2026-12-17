@@ -1532,6 +1532,7 @@ export default function App() {
       }
       data-lyrics-highlight={skin?.lyrics.highlight ?? "karaoke"}
       data-motion={skin?.ambient.motion ?? "none"}
+      data-wallpaper={skin?.background.image ? "true" : "false"}
     >
       {skin?.background.image && (
         <div
@@ -1544,6 +1545,9 @@ export default function App() {
             transform: skin.background.blur ? `scale(${1 + skin.background.blur * 0.004})` : undefined,
           }}
         />
+      )}
+      {skin?.background.image && skin.backgroundAnalysis?.scrim && (
+        <div className="skin-scrim" aria-hidden style={{ background: skin.backgroundAnalysis.scrim }} />
       )}
       <div className="workspace">
         <Sidebar view={view} pluginCount={readyPlugins.length} pluginsLoaded={pluginsLoaded} onNavigate={navigate} />
