@@ -204,7 +204,7 @@ export function LibraryPage({
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="新歌单名字，比如 通勤路上"
+                placeholder="新歌单名字"
                 aria-label="新歌单名字"
                 maxLength={40}
               />
@@ -216,7 +216,7 @@ export function LibraryPage({
             {createErr && <p className="form-error">{createErr}</p>}
             {playlists.length === 0 ? (
               <div className="search-state">
-                <p>还没有歌单。在上面起个名字，把喜欢的歌归到一起。</p>
+                <p>还没有歌单</p>
               </div>
             ) : (
               <ul className="playlist-list">
@@ -311,10 +311,10 @@ export function LibraryPage({
         <div className="search-state">
           <p>
             {tab === "fav"
-              ? "还没有收藏的歌。播放条、舞台或歌曲行上的小心心，点一下就会出现在这里。"
+              ? "还没有收藏的歌"
               : tab === "local"
-                ? "还没有本地音乐。点右上角「添加本地音乐」，选几首电脑里的 mp3 / flac / wav 就能离线播放。"
-                : "最近还没有听歌记录。去搜一首，点开就能听。"}
+                ? "还没有本地音乐"
+                : "最近还没有听歌记录"}
           </p>
         </div>
       ) : tab === "local" ? (

@@ -18,8 +18,10 @@ try {
   await win.waitForFunction(() => (document.querySelector(".side-foot")?.textContent || "").includes("就绪"), null, { timeout: 30000 });
 
   // 搜索并播放一首免费曲
-  await win.fill(".discover-search input", "晴天");
-  await win.press(".discover-search input", "Enter");
+  await win.click('.side-item:has-text("搜索")');
+  await win.waitForSelector(".search-bar input", { timeout: 10000 });
+  await win.fill(".search-bar input", "晴天");
+  await win.press(".search-bar input", "Enter");
   await win.waitForSelector(".search-bar", { timeout: 10000 });
   await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });
   let played = false;
@@ -56,7 +58,7 @@ try {
   await win.waitForSelector(".stage", { timeout: 5000 });
   await win.waitForTimeout(1200);
   log("stage title:", await win.textContent(".stage-title"));
-  log("stage source:", await win.textContent(".stage-source"));
+  log("stage source:", await win.textContent(".stage-quality-btn").catch(() => win.textContent(".stage-source")));
   log("stage current line:", (await win.locator(".stage-line.is-current").textContent().catch(() => "(none)"))?.trim());
   log("stage lines:", await win.locator(".stage-line").count());
   // 视差：鼠标移入封面

@@ -97,6 +97,9 @@ const api = {
     reveal: (target: string, filePath?: string) => ipcRenderer.invoke("ft:app:reveal", target, filePath),
     openExternal: (url: string) => ipcRenderer.invoke("ft:app:open-external", url),
     onAction: (cb: (action: string) => void) => on("ft:app:action", cb),
+    closeChoice: (action: "tray" | "quit" | "cancel", remember = false) =>
+      ipcRenderer.invoke("ft:app:close-choice", action, remember),
+    onCloseRequest: (cb: () => void) => on("ft:app:close-request", cb),
   },
   diag: {
     export: () => ipcRenderer.invoke("ft:diag:export"),

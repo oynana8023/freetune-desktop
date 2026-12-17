@@ -294,37 +294,6 @@ try {
   }
   log("F after close | audio:", audioBefore, "->", await win.locator(".player .play-btn").getAttribute("aria-label"), "| toasts:", JSON.stringify(await toastsText()));
 
-  // 歌曲行 MV 徽标（demo-full：本地模拟 MV 列表 + 公网示例视频）
-  await win.selectOption(".search-source", "demo-full");
-  await win.waitForTimeout(500);
-  await win.click('.search-tabs .lib-tab:has-text("单曲")');
-  await win.fill(".search-bar input", "晨光");
-  await win.press(".search-bar input", "Enter");
-  await win.waitForSelector(".search-page .song-mv-btn", { timeout: 15000 });
-  await win.waitForTimeout(500);
-  log("F demo search | rows:", await win.locator(".search-page .song-row").count(), "| mv badges:", await win.locator(".search-page .song-mv-btn").count());
-  await win.click(".search-page .song-mv-btn");
-  await win.waitForSelector(".mv-theater", { timeout: 8000 });
-  await win.waitForFunction(() => {
-    const t = document.querySelector(".mv-theater");
-    return Boolean(t && (t.querySelector(".mv-video") || t.querySelector(".mv-state[role=alert]")));
-  }, null, { timeout: 30000 });
-  await win.waitForTimeout(2000);
-  if (await win.locator(".mv-video").count()) {
-    const v2 = await win.locator(".mv-video").evaluate((v) => ({ ready: v.readyState, t: Math.round(v.currentTime * 10) / 10, paused: v.paused, err: v.error ? v.error.code : 0 })).catch(() => ({}));
-    log("F demo mv video |", JSON.stringify(v2), "| title:", clean(await win.locator(".mv-title").innerText()).slice(0, 50));
-    await win.mouse.move(640, 420);
-    await win.waitForTimeout(300);
-    await win.screenshot({ path: shot("p2-19-mv-demo.png") });
-    await win.click('.mv-close');
-  } else {
-    log("F demo mv state |", clean(await win.locator(".mv-state-title").innerText()), "|", clean(await win.locator(".mv-state-desc").innerText()).slice(0, 100), "| actions:", (await win.locator(".mv-state-actions .mv-btn").allInnerTexts()).map(clean).join("/"));
-    await win.screenshot({ path: shot("p2-19-mv-demo-error.png") });
-    await win.locator(".mv-state-actions .mv-btn").last().click();
-  }
-  await win.waitForSelector(".mv-theater", { state: "detached", timeout: 5000 });
-  log("F demo mv closed | audio:", await win.locator(".player .play-btn").getAttribute("aria-label"));
-
   /* ================= G. 评论抽屉（kg-lite 真实） ================= */
   await win.selectOption(".search-source", "kg-lite");
   await win.waitForTimeout(500);
@@ -416,23 +385,6 @@ try {
   await win.waitForFunction(() => document.querySelectorAll(".toast").length > 0, null, { timeout: 15000 });
   await win.waitForTimeout(300);
   log("H refresh toast:", JSON.stringify(await toastsText()));
-  await win.waitForTimeout(3400);
-
-  // demo-full 模拟扫码登录（自动完成）
-  await win.click('.pc-card:has-text("示例全能力音源") .pc-act:has-text("登录")');
-  await win.waitForSelector(".modal-login", { timeout: 5000 });
-  await win.waitForSelector(".modal-login .qr-box img", { timeout: 12000 });
-  log("H demo login | qr src:", (await win.locator(".modal-login .qr-box img").getAttribute("src"))?.slice(0, 48), "| status:", clean(await win.locator(".login-status").innerText().catch(() => "")), "| hint:", clean(await win.locator(".login-hint").innerText()).slice(0, 40));
-  await win.screenshot({ path: shot("p2-24-login-demo.png") });
-  await win.waitForSelector(".modal-login", { state: "detached", timeout: 25000 });
-  await win.waitForTimeout(600);
-  log("H demo login done | toast:", JSON.stringify(await toastsText()), "| account:", clean(await win.locator('.pc-card:has-text("示例全能力音源") .pc-account-name').innerText()), "| meta:", clean(await win.locator('.pc-card:has-text("示例全能力音源") .pc-account-meta').innerText()));
-  await win.screenshot({ path: shot("p2-25-plugin-logged.png") });
-  await win.waitForTimeout(3400);
-  await win.click('.pc-card:has-text("示例全能力音源") .pc-act.is-quiet:has-text("退出登录")');
-  await win.waitForFunction(() => document.querySelector('.pc-card .pc-account-name')?.textContent === "未登录", null, { timeout: 8000 }).catch(() => {});
-  await win.waitForTimeout(500);
-  log("H demo logout | account:", clean(await win.locator('.pc-card:has-text("示例全能力音源") .pc-account-name').innerText()), "| toast:", JSON.stringify(await toastsText()));
   await win.waitForTimeout(3400);
 
   // kg-lite 登录弹窗：扫码 / 微信扫码 / Cookie 三种方式

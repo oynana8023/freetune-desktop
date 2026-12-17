@@ -20,6 +20,7 @@ const DEFAULTS: Settings = {
   autoTheme: false,
   daySkinId: DEFAULT_DAY_SKIN,
   nightSkinId: DEFAULT_NIGHT_SKIN,
+  closeAction: "ask",
 };
 let cached: Settings | null = null;
 
@@ -37,6 +38,9 @@ function normalize(raw: Partial<Settings> | null | undefined): Settings {
   if (typeof merged.autoTheme !== "boolean") merged.autoTheme = DEFAULTS.autoTheme;
   if (!merged.daySkinId) merged.daySkinId = DEFAULTS.daySkinId;
   if (!merged.nightSkinId) merged.nightSkinId = DEFAULTS.nightSkinId;
+  if (merged.closeAction !== "ask" && merged.closeAction !== "tray" && merged.closeAction !== "quit") {
+    merged.closeAction = "ask";
+  }
   return merged;
 }
 

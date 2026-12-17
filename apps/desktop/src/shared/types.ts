@@ -24,6 +24,7 @@ export interface City {
 }
 
 export type LocationConsent = "granted" | "denied" | null;
+export type CloseAction = "ask" | "tray" | "quit";
 
 export interface Settings {
   locationConsent: LocationConsent;
@@ -34,6 +35,8 @@ export interface Settings {
   autoTheme: boolean;
   daySkinId: string;
   nightSkinId: string;
+  /** 点窗口关闭按钮时的行为：ask 每次询问 / tray 最小化到托盘 / quit 彻底退出 */
+  closeAction: CloseAction;
 }
 
 export interface WeatherDay {

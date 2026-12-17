@@ -12,6 +12,7 @@ import {
 import type {
   AppInfo,
   City,
+  CloseAction,
   DiagResult,
   ResolvedSkin,
   Settings,
@@ -30,6 +31,7 @@ interface Props {
   onAutoLocate: () => Promise<void>;
   onOpenAppearance: () => void;
   onClearHistory: () => Promise<void>;
+  onSetCloseAction: (action: CloseAction) => void | Promise<void>;
   onToast: (text: string) => void;
 }
 
@@ -76,6 +78,7 @@ export function SettingsPage({
   onAutoLocate,
   onOpenAppearance,
   onClearHistory,
+  onSetCloseAction,
   onToast,
 }: Props) {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -233,13 +236,46 @@ export function SettingsPage({
         <h1 className="lib-title">设置</h1>
       </header>
 
+      <section className="settings-sec" aria-label="通用">
+        <h2 className="settings-sec-title">通用</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">关闭窗口时</span>
+            </div>
+            <div className="settings-row-act">
+              <div className="settings-seg" role="radiogroup" aria-label="关闭窗口时">
+                {(
+                  [
+                    ["ask", "每次询问"],
+                    ["tray", "最小化到托盘"],
+                    ["quit", "彻底退出"],
+                  ] as [CloseAction, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={(settings?.closeAction ?? "ask") === value}
+                    className={`settings-seg-btn${(settings?.closeAction ?? "ask") === value ? " is-active" : ""}`}
+                    onClick={() => void onSetCloseAction(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="settings-sec" aria-label="天气与位置">
         <h2 className="settings-sec-title">天气与位置</h2>
         <div className="settings-card">
           <div className="settings-row">
             <div className="settings-row-main">
               <span className="settings-row-label">当前城市</span>
-              <span className="settings-row-desc">{cityLine} · 天气直连 Open-Meteo，只取城市级位置</span>
+              <span className="settings-row-desc">{cityLine} · 数据来自 Open-Meteo</span>
             </div>
             <div className="settings-row-act">
               <button type="button" className="btn-quiet" disabled={locating} onClick={() => void relocate()}>
@@ -251,13 +287,12 @@ export function SettingsPage({
           <div className="settings-row is-block">
             <div className="settings-row-main">
               <span className="settings-row-label">换个城市</span>
-              <span className="settings-row-desc">搜不到就试试加省份，比如「杭州 浙江」。</span>
             </div>
             <form className="settings-city-form" onSubmit={searchCity}>
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="输入城市名，比如 成都"
+                placeholder="城市名"
                 aria-label="搜索城市"
               />
               <button type="submit" className="btn-quiet" disabled={searching || !q.trim()}>
@@ -300,7 +335,7 @@ export function SettingsPage({
             <div className="settings-row-main">
               <span className="settings-row-label">当前皮肤 · {activeSkin?.name ?? "晨雾"}</span>
               <span className="settings-row-desc">
-                时段主题{settings?.autoTheme ? "已开启：白天/夜间自动换肤" : "未开启"}；皮肤是纯数据包，可在外观页导入导出。
+                时段主题{settings?.autoTheme ? "已开启" : "未开启"}
               </span>
             </div>
             <div className="settings-row-act">
@@ -349,7 +384,7 @@ export function SettingsPage({
               <span className="settings-row-label">听歌统计</span>
               <span className="settings-row-desc">
                 {totals
-                  ? `累计播放 ${totals.totalPlays} 次 · 约 ${fmtMinutes(totals.totalSeconds)} · 只存在本机`
+                  ? `累计播放 ${totals.totalPlays} 次 · 约 ${fmtMinutes(totals.totalSeconds)}`
                   : "读取中…"}
               </span>
             </div>
@@ -369,7 +404,7 @@ export function SettingsPage({
             <div className="settings-row-main">
               <span className="settings-row-label">播放历史</span>
               <span className="settings-row-desc">
-                最近播放 {historyCount} 条 · 收藏与历史存在本机 library.json
+                最近播放 {historyCount} 条
               </span>
             </div>
             <div className="settings-row-act">
@@ -393,9 +428,6 @@ export function SettingsPage({
           <div className="settings-row">
             <div className="settings-row-main">
               <span className="settings-row-label">当前版本 v{info?.version ?? "…"}</span>
-              <span className="settings-row-desc">
-                安装版通过 GitHub Releases 自动更新；便携版与开发态只检查版本，不自动安装。
-              </span>
             </div>
             <div className="settings-row-act">
               <button type="button" className="btn-quiet" disabled={busyUpdate} onClick={() => void checkUpdate()}>
@@ -435,7 +467,7 @@ export function SettingsPage({
             <div className="settings-row-main">
               <span className="settings-row-label">一键导出诊断包</span>
               <span className="settings-row-desc">
-                把运行环境、插件状态和最近 400 行日志打包成 zip，方便排查问题；不含登录凭据明文，也不含歌曲内容。
+                运行环境、插件状态与最近 400 行日志 · 不含凭据明文
               </span>
             </div>
             <div className="settings-row-act">
@@ -468,9 +500,7 @@ export function SettingsPage({
           <p className="settings-about-name">
             FreeTune Desktop <span className="num">v{info?.version ?? ""}</span>
           </p>
-          <p className="settings-about-desc">
-            本地优先的桌面音乐空间：无自建后端，不收集数据；音源来自公开插件，登录凭据只存本机、只发源站。
-          </p>
+          <p className="settings-about-desc">本地优先的桌面音乐空间</p>
           {info && (
             <p className="settings-about-meta num">
               Electron {info.electron} · Chromium {info.chrome} · Node {info.node} · {info.platform}/{info.arch}

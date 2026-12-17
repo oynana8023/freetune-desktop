@@ -3,7 +3,7 @@ import type { MusicItem, PluginMeta, WeatherNow } from "../../../shared/types";
 import { weatherGroupOf, rainyFirst } from "../../../shared/greeting";
 import { errMessage, unwrap } from "../api";
 
-const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source", "demo-full"];
+const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 
 interface Mood {
   id: string;
@@ -95,7 +95,6 @@ export function MoodRadio({ plugins, weather, onPlayList }: Props) {
     <section className="discover-sec mood-sec" aria-label="心情电台">
       <div className="discover-sec-head">
         <h2 className="section-title">心情电台</h2>
-        <span className="discover-sec-tag">选个心情，直接放给你听</span>
       </div>
       <div className="tag-row mood-row" role="group" aria-label="心情">
         {moods.map((m) => (

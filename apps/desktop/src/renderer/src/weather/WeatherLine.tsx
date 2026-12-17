@@ -213,7 +213,7 @@ function WeatherPopover({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="换个城市，比如 杭州"
+          placeholder="城市名"
           aria-label="搜索城市"
         />
         <button type="submit" className="btn-quiet" disabled={searching || !q.trim()}>

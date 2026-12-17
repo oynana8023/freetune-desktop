@@ -4,7 +4,7 @@ import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
 import { fmtTime } from "../format";
 
-const PREFERRED = ["kg-lite", "ne-source", "qq-source", "kg-source", "demo-full"];
+const PREFERRED = ["kg-lite", "ne-source", "qq-source", "kg-source"];
 
 interface Props {
   plugins: PluginMeta[];
@@ -71,7 +71,7 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
           lastErr = errMessage(err);
         }
       }
-      setError(lastErr || "没认出这个链接，换一条歌曲或歌单的分享链接试试。");
+      setError(lastErr || "没认出这个链接");
     } finally {
       setBusy(false);
     }
@@ -91,9 +91,6 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
             <X size={16} strokeWidth={1.5} />
           </button>
         </header>
-        <p className="modal-desc">
-          粘贴歌曲或歌单的分享链接（整段分享文案也认），会自动识别它来自哪个音源。
-        </p>
 
         <form className="import-form" onSubmit={(e) => void submit(e)}>
           <input

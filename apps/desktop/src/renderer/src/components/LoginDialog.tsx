@@ -15,13 +15,12 @@ interface Props {
 const QR_HINTS: Record<string, string> = {
   "kg-lite": "打开酷狗概念版 App，扫一扫并确认登录。",
   "ne-source": "打开网易云音乐 App，扫一扫并确认登录。",
-  "demo-full": "示例音源的登录是本地模拟流程，扫码后等待片刻会自动完成。",
 };
 
 const COOKIE_HINTS: Record<string, string> = {
-  "kg-lite": "也可以粘贴酷狗概念版凭据串（token=…; userid=…; dfid=…; mid=…）或对应 JSON。",
-  "ne-source": "也可以粘贴网页版登录后的 Cookie（需包含 MUSIC_U）。",
-  "qq-source": "在浏览器打开 y.qq.com 登录后，复制整段 Cookie 粘贴到这里（至少包含 uin、qm_keystream）。",
+  "kg-lite": "粘贴酷狗概念版凭据串（token=…; userid=…; dfid=…; mid=…）或 JSON。",
+  "ne-source": "粘贴网页版 Cookie（需包含 MUSIC_U）。",
+  "qq-source": "粘贴 y.qq.com 登录后的整段 Cookie（至少包含 uin、qm_keystream）。",
 };
 
 /** L4 登录：扫码 / 微信扫码 / Cookie 粘贴；凭据由主进程保存并经插件发往官方接口 */
@@ -273,9 +272,6 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
             <X size={16} strokeWidth={1.5} />
           </button>
         </header>
-        <p className="modal-desc">
-          登录凭据只保存在这台电脑上，由插件直接发给对应官方接口，FreeTune 不上传也不收集。
-        </p>
 
         {methods.length > 1 && (
           <div className="lib-tabs login-tabs" role="tablist" aria-label="登录方式">

@@ -25,6 +25,14 @@ import { coverSrc } from "../media";
 import { SeekBar } from "./SeekBar";
 
 export type RepeatMode = "off" | "all" | "one";
+export type QualityTier = "standard" | "high" | "super";
+
+export const QUALITY_LABEL: Record<QualityTier, string> = {
+  standard: "标准",
+  high: "较高",
+  super: "无损",
+};
+const QUALITY_OPTIONS: QualityTier[] = ["standard", "high", "super"];
 
 const IMM_SIZES = ["32px", "40px", "48px"];
 
@@ -38,6 +46,8 @@ interface Props {
   repeat: RepeatMode;
   favorite: boolean;
   sourceName: string;
+  quality?: QualityTier;
+  onPickQuality?: (q: QualityTier) => void;
   lyricLoading: boolean;
   lyricError: string | null;
   lyricLines: LyricLine[];
@@ -75,6 +85,8 @@ export function NowPlaying(props: Props) {
     repeat,
     favorite,
     sourceName,
+    quality,
+    onPickQuality,
     lyricLoading,
     lyricError,
     lyricLines,
@@ -103,6 +115,21 @@ export function NowPlaying(props: Props) {
   const [immersive, setImmersive] = useState(false);
   const [immSize, setImmSize] = useState(1);
   const [showTrans, setShowTrans] = useState(true);
+  const [qualityOpen, setQualityOpen] = useState(false);
+  const qualityRef = useRef<HTMLDivElement | null>(null);
+  const qualityOpenRef = useRef(qualityOpen);
+  qualityOpenRef.current = qualityOpen;
+  useEffect(() => {
+    if (!qualityOpen) return;
+    const onDown = (e: globalThis.MouseEvent) => {
+      if (!qualityRef.current?.contains(e.target as Node)) setQualityOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [qualityOpen]);
+  useEffect(() => {
+    setQualityOpen(false);
+  }, [item?.id, immersive]);
   const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
   const immersiveRef = useRef(immersive);
   immersiveRef.current = immersive;
@@ -139,6 +166,10 @@ export function NowPlaying(props: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (qualityOpenRef.current) {
+        setQualityOpen(false);
+        return;
+      }
       if (immersiveRef.current) setImmersive(false);
       else if (!queueOpenRef.current && !commentsOpenRef.current) onClose();
     };
@@ -421,9 +452,42 @@ export function NowPlaying(props: Props) {
                 aria-label="音量"
               />
             </label>
-            <span className="stage-source">
-              {sourceName ? `${sourceName} · 高品质` : "高品质"}
-            </span>
+            {item && item.platform !== "local" && onPickQuality ? (
+              <div className="stage-quality" ref={qualityRef}>
+                <button
+                  type="button"
+                  className={`btn-quiet stage-quality-btn${qualityOpen ? " is-open" : ""}`}
+                  onClick={() => setQualityOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={qualityOpen}
+                  aria-label="音质切换"
+                >
+                  {sourceName ? `${sourceName} · ${QUALITY_LABEL[quality ?? "high"]}` : QUALITY_LABEL[quality ?? "high"]}
+                  <ChevronDown size={13} strokeWidth={1.5} aria-hidden />
+                </button>
+                {qualityOpen && (
+                  <div className="stage-quality-menu" role="menu" aria-label="选择音质">
+                    {QUALITY_OPTIONS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={quality === q}
+                        className={`stage-quality-opt${quality === q ? " is-active" : ""}`}
+                        onClick={() => {
+                          setQualityOpen(false);
+                          if (q !== quality) onPickQuality(q);
+                        }}
+                      >
+                        {QUALITY_LABEL[q]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="stage-source">{sourceName}</span>
+            )}
             <button
               type="button"
               className={`icon-btn${queueOpen ? " is-on" : ""}`}

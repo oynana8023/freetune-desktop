@@ -188,7 +188,7 @@ export function MvTheater({ request, sourceName, volume, authVersion, onClose, o
           {step === "resolving" && (
             <div className="mv-state" role="status">
               <p className="mv-state-title">正在准备 MV…</p>
-              <p className="mv-state-desc">先找 MV，再取播放地址</p>
+              <p className="mv-state-desc">正在加载 MV…</p>
             </div>
           )}
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { decideAfterError, type HubErrorCode } from "@freetune/hub";
 import type {
   City,
+  CloseAction,
   DesktopLyricsState,
   LibraryData,
   MusicItem,
@@ -27,8 +28,9 @@ import { CommentsDrawer } from "./components/CommentsDrawer";
 import { MvTheater } from "./components/MvTheater";
 import { ImportDialog } from "./components/ImportDialog";
 import { LoginDialog } from "./components/LoginDialog";
-import { NowPlaying, type RepeatMode } from "./components/NowPlaying";
+import { NowPlaying, QUALITY_LABEL, type QualityTier, type RepeatMode } from "./components/NowPlaying";
 import { Toasts, type ToastItem } from "./components/Toasts";
+import { CloseDialog } from "./components/CloseDialog";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
@@ -38,9 +40,11 @@ import { AppearancePage } from "./pages/AppearancePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { LocationDialog } from "./weather/LocationDialog";
 
+const QUALITY_KEY = "ft.quality";
+
 export default function App() {
   const [view, setView] = useState<View>("discover");
-  const [searchSeed, setSearchSeed] = useState("");
+
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
   const [manifestVersion, setManifestVersion] = useState("");
   const [pluginsError, setPluginsError] = useState(false);
@@ -48,6 +52,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [weather, setWeather] = useState<WeatherNow | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const readyPlugins = useMemo(() => plugins.filter((p) => !p.failed), [plugins]);
@@ -57,6 +62,24 @@ export default function App() {
     setToasts((t) => [...t, { id, text }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
+
+  useEffect(() => window.freetune.app.onCloseRequest(() => setCloseOpen(true)), []);
+
+  const handleCloseChoice = (action: "tray" | "quit", remember: boolean) => {
+    setCloseOpen(false);
+    void window.freetune.app.closeChoice(action, remember);
+  };
+
+  const handleSetCloseAction = useCallback(
+    async (closeAction: CloseAction) => {
+      try {
+        setSettings(unwrap(await window.freetune.settings.set({ closeAction })));
+      } catch (e) {
+        toast(`保存设置失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
 
   const loadWeather = useCallback(async (city: City) => {
     try {
@@ -489,7 +512,19 @@ export default function App() {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [volume, setVolume] = useState(1);
+  const [qualityPref, setQualityPref] = useState<QualityTier>(() => {
+    try {
+      const v = window.localStorage.getItem(QUALITY_KEY);
+      return v === "standard" || v === "high" || v === "super" ? v : "high";
+    } catch {
+      return "high";
+    }
+  });
+  const [qualityActual, setQualityActual] = useState<QualityTier>("high");
   const currentItem = currentIndex >= 0 ? (queue[currentIndex] ?? null) : null;
+  const currentTimeRef = useRef(0);
+  const qualityPrefRef = useRef(qualityPref);
+  qualityPrefRef.current = qualityPref;
 
   const queueRef = useRef<MusicItem[]>([]);
   const indexRef = useRef(-1);
@@ -550,70 +585,103 @@ export default function App() {
   );
 
   const playAt = useCallback(
-    async (list: MusicItem[], idx: number, opts?: { autoSwitched?: boolean; retried?: boolean }) => {
+    async (
+      list: MusicItem[],
+      idx: number,
+      opts?: { autoSwitched?: boolean; retried?: boolean; keepTime?: boolean; quality?: QualityTier; explicitQuality?: boolean }
+    ) => {
       const item = list[idx];
       if (!item) return;
-      setQueue(list);
-      setCurrentIndex(idx);
-      setCurrentTime(0);
-      setDuration(item.duration ?? 0);
       const token = ++playTokenRef.current;
       const isLocal = item.platform === "local";
+      const wantQuality = opts?.quality ?? qualityPrefRef.current;
+      const tierOf = (raw: string | undefined): QualityTier =>
+        raw === "super" ? "super" : raw === "high" ? "high" : raw === "standard" || raw === "low" ? "standard" : wantQuality;
+      const rank: Record<QualityTier, number> = { standard: 1, high: 2, super: 3 };
+      let touched = false;
+      const resumeAt = opts?.keepTime ? currentTimeRef.current : 0;
       try {
         const audio = audioRef.current;
         if (!audio) return;
         const oldHls = hlsRef.current;
+        let streamUrl: string | null = null;
+        let actual: QualityTier = wantQuality;
         if (isLocal) {
-          oldHls?.destroy();
-          hlsRef.current = null;
           const { url } = unwrap(await window.freetune.library.localUrl(item));
           if (token !== playTokenRef.current) return;
-          audio.src = url;
-          await audio.play();
+          streamUrl = url;
         } else {
-          const src = unwrap(await window.freetune.plugins.mediaSource(item.platform, item, "high"));
+          // 先取流成功再提交队列/曲目状态：取流失败（如 VIP 曲）时上一首的舞台、进度、音频保持不动
+          const src = unwrap(await window.freetune.plugins.mediaSource(item.platform, item, wantQuality));
           if (token !== playTokenRef.current) return;
           if (!src?.url) throw new Error("没有拿到可播放的地址");
-          if (/\.m3u8(\?|#|$)/i.test(src.url)) {
-            const { default: Hls } = await import("hls.js");
-            if (token !== playTokenRef.current) return;
-            if (Hls.isSupported()) {
-              oldHls?.destroy();
-              const hls = new Hls({ enableWorker: true });
-              hlsRef.current = hls;
-              hls.loadSource(src.url);
-              hls.attachMedia(audio);
-              await new Promise<void>((resolve, reject) => {
-                let settled = false;
-                hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                  if (!settled) {
-                    settled = true;
-                    resolve();
-                  }
-                });
-                hls.on(Hls.Events.ERROR, (_evt, data) => {
-                  if (data.fatal && !settled) {
-                    settled = true;
-                    reject(new Error(data.details || "HLS 加载失败"));
-                  }
-                });
+          streamUrl = src.url;
+          actual = tierOf(src.quality);
+        }
+        if (/\.m3u8(\?|#|$)/i.test(streamUrl)) {
+          const { default: Hls } = await import("hls.js");
+          if (token !== playTokenRef.current) return;
+          touched = true;
+          if (Hls.isSupported()) {
+            oldHls?.destroy();
+            const hls = new Hls({ enableWorker: true });
+            hlsRef.current = hls;
+            hls.loadSource(streamUrl);
+            hls.attachMedia(audio);
+            await new Promise<void>((resolve, reject) => {
+              let settled = false;
+              hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                if (!settled) {
+                  settled = true;
+                  resolve();
+                }
               });
-              if (token !== playTokenRef.current) return;
-              await audio.play();
-            } else {
-              oldHls?.destroy();
-              hlsRef.current = null;
-              audio.src = src.url;
-              await audio.play();
-            }
+              hls.on(Hls.Events.ERROR, (_evt, data) => {
+                if (data.fatal && !settled) {
+                  settled = true;
+                  reject(new Error(data.details || "HLS 加载失败"));
+                }
+              });
+            });
+            if (token !== playTokenRef.current) return;
+            await audio.play();
           } else {
             oldHls?.destroy();
             hlsRef.current = null;
-            audio.src = cacheAudioUrl(src.url);
+            audio.src = streamUrl;
             await audio.play();
           }
+        } else {
+          oldHls?.destroy();
+          hlsRef.current = null;
+          touched = true;
+          audio.src = isLocal ? streamUrl : cacheAudioUrl(streamUrl);
+          await audio.play();
         }
         if (token !== playTokenRef.current) return;
+        if (resumeAt > 0) {
+          try {
+            audio.currentTime = resumeAt;
+            currentTimeRef.current = resumeAt;
+          } catch {
+            // 流不支持直接定位，从头播放
+          }
+        }
+        setQueue(list);
+        setCurrentIndex(idx);
+        setCurrentTime(opts?.keepTime ? resumeAt : 0);
+        if (!opts?.keepTime) currentTimeRef.current = 0;
+        setDuration(item.duration ?? 0);
+        if (!isLocal) {
+          setQualityActual(actual);
+          if (opts?.explicitQuality) {
+            toast(
+              rank[actual] < rank[wantQuality]
+                ? `当前音源只提供到「${QUALITY_LABEL[actual]}」，已按实际音质播放`
+                : `已切换到「${QUALITY_LABEL[actual]}」`
+            );
+          }
+        }
         void window.freetune.library
           .addHistory(item)
           .then((r) => {
@@ -625,7 +693,7 @@ export default function App() {
           .catch(() => {});
       } catch (e) {
         if (token !== playTokenRef.current) return;
-        setPlaying(false);
+        if (touched) setPlaying(false);
         if (!(e instanceof ApiError)) {
           toast(`播放失败：${errMessage(e)}`);
           return;
@@ -634,7 +702,7 @@ export default function App() {
         const code: HubErrorCode = known.includes(e.code as HubErrorCode) ? (e.code as HubErrorCode) : "UNKNOWN";
         const decision = decideAfterError({ code, cooldownMs: 0 });
         if (code === "AUTH_REQUIRED" || code === "AUTH_EXPIRED") {
-          toast("这首歌需要会员或登录，换一首免费的歌试试");
+          toast(opts?.explicitQuality ? "该音质需要会员或登录，保持原音质播放" : "这首歌需要会员或登录，换一首免费的歌试试");
           return;
         }
         if (decision.kind === "cooldown" && !opts?.retried) {
@@ -644,7 +712,7 @@ export default function App() {
           void playAtRef.current(list, idx, { ...opts, retried: true });
           return;
         }
-        if (decision.kind === "next") {
+        if (decision.kind === "next" && !opts?.explicitQuality) {
           if (!isLocal && !opts?.autoSwitched) {
             const alt = await findAltSource(item);
             if (token !== playTokenRef.current) return;
@@ -663,6 +731,22 @@ export default function App() {
     },
     [applyLibrary, findAltSource, toast]
   );
+
+  /** 切换音质档位：持久化偏好并在当前曲目上保进度重取流 */
+  const changeQuality = useCallback(async (q: QualityTier) => {
+    setQualityPref(q);
+    qualityPrefRef.current = q;
+    try {
+      window.localStorage.setItem(QUALITY_KEY, q);
+    } catch {
+      // 存储不可用时仅在本次会话生效
+    }
+    const list = queueRef.current;
+    const idx = indexRef.current;
+    const item = idx >= 0 ? list[idx] : null;
+    if (!item || item.platform === "local") return;
+    await playAtRef.current(list, idx, { keepTime: true, quality: q, explicitQuality: true, autoSwitched: true });
+  }, []);
 
   /** 「换个源试试」：手动在其它可搜索音源里找同名歌并替换队列中的当前项 */
   const handleSwitchSource = useCallback(async () => {
@@ -696,7 +780,10 @@ export default function App() {
     audio.preload = "auto";
     audio.volume = volumeRef.current;
     audioRef.current = audio;
-    const onTime = () => setCurrentTime(audio.currentTime);
+    const onTime = () => {
+      currentTimeRef.current = audio.currentTime;
+      setCurrentTime(audio.currentTime);
+    };
     const onMeta = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
     };
@@ -1040,7 +1127,26 @@ export default function App() {
 
   const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
   const canComment = Boolean(currentItem && pluginHas(plugins, currentItem.platform, "comment"));
-  const canMv = Boolean(currentItem && pluginHas(plugins, currentItem.platform, "mv"));
+  /** 有 MV 能力且该曲明确带 MV 才显示入口 */
+  const itemHasMv = useCallback(
+    (it: MusicItem | null | undefined): boolean => {
+      if (!it || !pluginHas(plugins, it.platform, "mv")) return false;
+      if (it.hasMv === false) return false;
+      if ("mvId" in it && !Number(it.mvId)) return false;
+      if ("mvHash" in it && !it.mvHash) return false;
+      if ("mv" in it && !it.mv) return false;
+      return true;
+    },
+    [plugins]
+  );
+  const canMv = itemHasMv(currentItem);
+  const openMvSafe = useCallback(
+    (req: MvRequest) => {
+      if (req.item && !itemHasMv(req.item)) return;
+      openMv(req);
+    },
+    [itemHasMv, openMv]
+  );
   const loginPlugin = loginPlatform ? plugins.find((p) => p.platform === loginPlatform) ?? null : null;
   const mvSourceName = mvRequest ? plugins.find((p) => p.platform === mvRequest.platform)?.name ?? mvRequest.platform : "";
 
@@ -1057,10 +1163,12 @@ export default function App() {
   const menuApi = {
     favoriteKeys,
     playlists: playlists.map((p) => ({ id: p.id, name: p.name })),
-    canMv: (it: MusicItem) => pluginHas(plugins, it.platform, "mv"),
+    canMv: (it: MusicItem) => itemHasMv(it),
     onPlayItem: (it: MusicItem) => playFromList(it, [it]),
     onToggleFavorite: (it: MusicItem) => void toggleFavorite(it),
-    onOpenMv: (it: MusicItem) => openMv({ platform: it.platform, item: it }),
+    onOpenMv: (it: MusicItem) => {
+      if (itemHasMv(it)) openMv({ platform: it.platform, item: it });
+    },
     onAddToPlaylist: (playlistId: string, it: MusicItem) => void addToPlaylist(playlistId, it),
   };
 
@@ -1091,13 +1199,8 @@ export default function App() {
             <DiscoverPage
               weather={weather}
               plugins={plugins}
-              pluginCount={readyPlugins.length}
               pluginsError={pluginsError}
               onPickCity={pickCity}
-              onStartSearch={(q) => {
-                setSearchSeed(q);
-                setView("search");
-              }}
               onOpenImport={() => setImportOpen(true)}
               onOpenDetail={openDetail}
               onPlayList={playList}
@@ -1105,13 +1208,13 @@ export default function App() {
           ) : view === "search" ? (
             <SearchPage
               plugins={plugins}
-              initialQuery={searchSeed}
+              initialQuery=""
               activeItemId={currentItem?.id}
               favoriteKeys={favoriteKeys}
               onPlay={playFromList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
               onOpenDetail={openDetail}
-              onOpenMv={openMv}
+              onOpenMv={openMvSafe}
               onNeedLogin={openLogin}
             />
           ) : view === "library" ? (
@@ -1126,7 +1229,7 @@ export default function App() {
               onPlayList={playList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
               onOpenMv={(item) => {
-                if (pluginHas(plugins, item.platform, "mv")) openMv({ platform: item.platform, item });
+                if (itemHasMv(item)) openMv({ platform: item.platform, item });
               }}
               onClearHistory={() => void clearHistory()}
               onCreatePlaylist={createPlaylist}
@@ -1156,6 +1259,7 @@ export default function App() {
               onAutoLocate={handleAutoLocate}
               onOpenAppearance={() => navigate("appearance")}
               onClearHistory={clearHistory}
+              onSetCloseAction={handleSetCloseAction}
               onToast={toast}
             />
           ) : (
@@ -1186,7 +1290,7 @@ export default function App() {
               onPlay={playFromList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
               onOpenDetail={openDetail}
-              onOpenMv={openMv}
+              onOpenMv={openMvSafe}
               onNeedLogin={openLogin}
             />
           )}
@@ -1257,6 +1361,8 @@ export default function App() {
           repeat={repeat}
           favorite={currentFavorite}
           sourceName={currentSourceName}
+          quality={currentItem && currentItem.platform !== "local" ? qualityActual : undefined}
+          onPickQuality={(q) => void changeQuality(q)}
           lyricLoading={lyricLoading}
           lyricError={lyricError}
           lyricLines={lyricLines}
@@ -1306,6 +1412,8 @@ export default function App() {
       {loginPlugin && <LoginDialog plugin={loginPlugin} onClose={closeLogin} onSuccess={handleLoginSuccess} />}
 
       {consentOpen && <LocationDialog onAllow={() => void allowLocation()} onDeny={() => void denyLocation()} />}
+
+      {closeOpen && <CloseDialog onCancel={() => setCloseOpen(false)} onConfirm={handleCloseChoice} />}
 
       <Toasts items={toasts} />
     </div>

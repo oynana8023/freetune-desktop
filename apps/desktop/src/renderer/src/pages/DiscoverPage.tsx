@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, Link2, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link2 } from "lucide-react";
 import type { City, MusicItem, PluginMeta, RecommendTag, TopListGroup, WeatherNow } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
 import { useDailyGreeting } from "../weather/useDailyGreeting";
@@ -8,15 +8,13 @@ import { MediaCard } from "../components/MediaCard";
 import { MoodRadio } from "../components/MoodRadio";
 import { platformOf, type DetailTarget } from "../normalize";
 
-const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source", "demo-full"];
+const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source"];
 
 interface Props {
   weather: WeatherNow | null;
   plugins: PluginMeta[];
-  pluginCount: number;
   pluginsError: boolean;
   onPickCity: (city: City) => void;
-  onStartSearch: (query: string) => void;
   onOpenImport: () => void;
   onPlayList: (list: MusicItem[]) => void;
   onOpenDetail: (d: DetailTarget) => void;
@@ -31,22 +29,13 @@ function pickPlatform(plugins: PluginMeta[], cap: "sheet" | "rank"): string {
 export function DiscoverPage({
   weather,
   plugins,
-  pluginCount,
   pluginsError,
   onPickCity,
-  onStartSearch,
   onOpenImport,
   onPlayList,
   onOpenDetail,
 }: Props) {
-  const [q, setQ] = useState("");
   const { greeting, line } = useDailyGreeting(weather);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const query = q.trim();
-    if (query) onStartSearch(query);
-  };
 
   return (
     <div className="page discover">
@@ -55,41 +44,22 @@ export function DiscoverPage({
         <WeatherLine weather={weather} line={line} onPickCity={onPickCity} />
       </header>
 
-      <form className="discover-search" onSubmit={submit} role="search">
-        <Search size={18} strokeWidth={1.5} aria-hidden />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索歌曲、歌手"
-          aria-label="搜索歌曲"
-        />
-        <button type="submit" className="btn-primary" disabled={!q.trim()}>
-          搜索
-          <ArrowRight size={15} strokeWidth={1.5} aria-hidden />
-        </button>
-      </form>
-
       <div className="discover-quick">
         <button type="button" className="btn-quiet discover-import" onClick={onOpenImport}>
           <Link2 size={15} strokeWidth={1.5} aria-hidden />
           从链接导入
         </button>
-        <span className="discover-quick-hint">粘贴歌曲或歌单的分享链接，自动识别</span>
       </div>
+
+      {pluginsError && (
+        <p className="discover-sec-state" role="alert">
+          音源加载失败，检查网络后重启试试。
+        </p>
+      )}
 
       <MoodRadio plugins={plugins} weather={weather} onPlayList={onPlayList} />
       <RecommendSection plugins={plugins} onOpenDetail={onOpenDetail} />
       <RankSection plugins={plugins} onOpenDetail={onOpenDetail} />
-
-      <section className="discover-note" aria-label="音源说明">
-        <p className="discover-sources">
-          {pluginsError
-            ? "音源加载失败，搜索暂时不可用。检查网络后重启试试。"
-            : pluginCount > 0
-              ? `已接入 ${pluginCount} 个音源，搜索时可以在右上角切换。`
-              : "正在连接音源…"}
-        </p>
-      </section>
     </div>
   );
 }

@@ -33,7 +33,7 @@ const credFile = path.join(userData, "credentials.json");
 const origCredRaw = fs.existsSync(credFile) ? fs.readFileSync(credFile, "utf8") : "{}";
 const SENTINEL_COOKIE = "SENTINEL-COOKIE-abcdef1234567890";
 const SENTINEL_TOKEN = "SENTINEL-TOKEN-zyx9876543210";
-fs.writeFileSync(credFile, JSON.stringify({ "demo-full": `session=${SENTINEL_COOKIE}; token=${SENTINEL_TOKEN}` }, null, 2));
+fs.writeFileSync(credFile, JSON.stringify({ "kg-lite": `session=${SENTINEL_COOKIE}; token=${SENTINEL_TOKEN}` }, null, 2));
 
 const failures = [];
 const expect = (cond, msg) => {
@@ -138,8 +138,10 @@ try {
   expect(/已为你放上|没找到/.test(moodStatus), "点击心情后给出结果状态");
   if (!started) {
     // 兜底：搜索播一首，保证听歌报告有数据
-    await win.fill(".discover-search input", "晴天");
-    await win.press(".discover-search input", "Enter");
+    await win.click('.side-item:has-text("搜索")');
+    await win.waitForSelector(".search-bar input", { timeout: 10000 });
+    await win.fill(".search-bar input", "晴天");
+    await win.press(".search-bar input", "Enter");
     await win.waitForSelector(".search-bar", { timeout: 10000 });
     await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });
     const rowN = Math.min(await win.locator(".song-row").count(), 5);
@@ -405,7 +407,7 @@ try {
   );
   expect(infoJson.app?.version === pkgVersion, `info.json 带版本 ${pkgVersion}`);
   expect(Array.isArray(infoJson.credentials?.platformsWithSavedCredential), "info.json 仅列出凭据平台名");
-  expect(infoJson.credentials.platformsWithSavedCredential.includes("demo-full"), "info.json 列出存有凭据的平台名 demo-full");
+  expect(infoJson.credentials.platformsWithSavedCredential.includes("kg-lite"), "info.json 列出存有凭据的平台名 kg-lite");
   expect(infoJson.skins?.ids?.includes("ink-night") && infoJson.skins?.ids?.includes("morning-fog"), "info.json 皮肤列表含两套内置皮肤");
   const leaked = [SENTINEL_COOKIE, SENTINEL_TOKEN].filter((s) => allDiag.includes(s));
   log("E diag secret scan | sentinels:", 2, "| leaked:", leaked.length, "| redacted hits:", (logText.match(/已隐藏/g) || []).length);

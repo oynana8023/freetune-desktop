@@ -55,7 +55,6 @@ export function AppearancePage(props: Props) {
       <header className="lib-head">
         <h1 className="lib-title">外观</h1>
       </header>
-      <p className="appearance-lead">皮肤是纯数据包（skin.json），不执行任何代码；选定或导入后立即生效。</p>
 
       {activeSkin && (
         <section className="skin-current" aria-label="当前皮肤">
@@ -106,9 +105,6 @@ export function AppearancePage(props: Props) {
         <div className="auto-theme-head">
           <div className="auto-theme-copy">
             <h2 className="skin-section-title">时段主题</h2>
-            <p className="auto-theme-hint">
-              按本机时间自动换肤：白天 6:00–18:00 用浅色，入夜换成深色。开启后手动应用皮肤，会记到当前时段。
-            </p>
           </div>
           <button
             type="button"
@@ -233,9 +229,7 @@ export function AppearancePage(props: Props) {
       >
         <div className="skin-import-text">
           <h2 className="skin-section-title">导入皮肤包</h2>
-          <p className="skin-import-hint">
-            把 .fskin 或 .zip 拖到这里，或点右侧按钮选择文件；也可以直接双击 .fskin 文件。
-          </p>
+          <p className="skin-import-hint">支持 .fskin / .zip</p>
         </div>
         <button type="button" className="btn-primary" onClick={onImport}>
           <Upload size={16} strokeWidth={1.5} aria-hidden />

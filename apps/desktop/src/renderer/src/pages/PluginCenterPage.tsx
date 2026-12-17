@@ -89,9 +89,6 @@ export function PluginCenterPage({ plugins, manifestVersion, refreshing, authVer
       <header className="lib-head pc-head">
         <div className="pc-head-main">
           <h1 className="lib-title">插件中心</h1>
-          <p className="pc-lead">
-            音源能力取「订阅清单声明」与「沙箱实测方法」的交集。登录凭据只存在本机，由插件直接发往对应官方接口。
-          </p>
         </div>
         <div className="pc-sub">
           <span className="pc-sub-meta num">
@@ -122,7 +119,9 @@ export function PluginCenterPage({ plugins, manifestVersion, refreshing, authVer
                 </div>
                 <span className={`pc-status${p.failed ? " is-error" : ""}`}>{p.failed ? "加载失败" : "已就绪"}</span>
               </div>
-              <p className="pc-desc">{p.failed ? p.error || "插件未能加载。" : p.desc || "这个音源没有写说明。"}</p>
+              {(p.failed || p.desc) && (
+                <p className="pc-desc">{p.failed ? p.error || "插件未能加载。" : p.desc}</p>
+              )}
 
               {!p.failed && (
                 <div className="pc-caps" aria-label={`${p.name} 能力`}>

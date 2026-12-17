@@ -229,10 +229,10 @@ try {
   await win.screenshot({ path: path.join(shots, "21b-appearance-night-active.png") });
 
   // ---- 5. 播放一首歌（用于桌面歌词） ----
-  await win.click('.sidebar .side-item:has-text("发现")');
-  await win.waitForSelector(".discover-search input", { timeout: 5000 });
-  await win.fill(".discover-search input", "晴天");
-  await win.press(".discover-search input", "Enter");
+  await win.click('.sidebar .side-item:has-text("搜索")');
+  await win.waitForSelector(".search-bar input", { timeout: 5000 });
+  await win.fill(".search-bar input", "晴天");
+  await win.press(".search-bar input", "Enter");
   await win.waitForSelector(".search-bar", { timeout: 10000 });
   await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });
   let played = false;

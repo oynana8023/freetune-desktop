@@ -1522,6 +1522,62 @@ select {
   white-space: nowrap;
 }
 
+.stage-quality {
+  position: relative;
+}
+
+.stage-quality-btn {
+  height: 30px;
+  padding: 0 10px;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.stage-quality-btn:hover:not(:disabled),
+.stage-quality-btn.is-open {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.stage-quality-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  min-width: 112px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.stage-quality-opt {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.stage-quality-opt:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.stage-quality-opt.is-active {
+  color: var(--accent-text);
+  font-weight: 600;
+  background: var(--accent-tint);
+}
+
 /* 沉浸歌词（L2.5）：整屏只剩歌词 */
 .stage.is-immersive .stage-left,
 .stage.is-immersive .stage-kicker,
@@ -1620,6 +1676,99 @@ select {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 24px;
+}
+
+.close-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.close-choice-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--text);
+  transition:
+    background var(--dur-instant) var(--ease),
+    border-color var(--dur-instant) var(--ease);
+}
+
+.close-choice-opt:hover,
+.close-choice-opt:focus-visible {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.close-choice-opt.is-default {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.close-choice-opt > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.close-choice-opt strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.close-choice-opt small {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.close-choice-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.close-choice-remember input {
+  accent-color: var(--accent);
+}
+
+.settings-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settings-seg-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition:
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease);
+}
+
+.settings-seg-btn:hover:not(.is-active) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.settings-seg-btn.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
 }
 
 /* ---------- 轻提示 ---------- */

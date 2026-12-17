@@ -6,7 +6,7 @@ import { SongRow } from "../components/SongRow";
 import { MediaCard } from "../components/MediaCard";
 import { platformOf, SEARCH_TYPE_LABELS, type DetailTarget, type MvRequest } from "../normalize";
 
-const PREFERRED_PLATFORMS = ["kg-lite", "ne-source", "qq-source", "kg-source", "demo-full"];
+const PREFERRED_PLATFORMS = ["kg-lite", "ne-source", "qq-source", "kg-source"];
 
 interface Props {
   plugins: PluginMeta[];

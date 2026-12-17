@@ -62,6 +62,7 @@ import type {
 } from "../shared/types";
 
 let mainWindow: BrowserWindow | null = null;
+let isQuitting = false;
 const pluginManager = new PluginManager();
 let pluginsReady: Promise<PluginSync> | null = null;
 let lastPluginSync: PluginSync | null = null;
@@ -135,6 +136,17 @@ function createWindow(): void {
     setBootMs(Date.now() - bootStart);
     log("boot", `主窗口就绪 ${Date.now() - bootStart}ms`);
     mainWindow?.show();
+  });
+  mainWindow.on("close", (e) => {
+    if (isQuitting) return;
+    const action = getSettings().closeAction;
+    if (action === "quit") return;
+    e.preventDefault();
+    if (action === "tray") {
+      mainWindow?.hide();
+      return;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:app:close-request");
   });
   mainWindow.on("closed", () => {
     mainWindow = null;
@@ -325,6 +337,17 @@ function registerIpc(): void {
     if (err) throw new Error(`打不开目录：${err}`);
     return true;
   });
+  safeHandle("ft:app:close-choice", (action: "tray" | "quit" | "cancel", remember?: boolean) => {
+    if (action !== "tray" && action !== "quit" && action !== "cancel") return false;
+    if (remember && action !== "cancel") patchSettings({ closeAction: action });
+    if (action === "tray") {
+      mainWindow?.hide();
+    } else if (action === "quit") {
+      isQuitting = true;
+      app.quit();
+    }
+    return true;
+  });
   safeHandle("ft:app:open-external", async (url: string) => {
     if (typeof url !== "string" || !/^https:\/\/github\.com\/oynana8023\/freetune-desktop(\/|$)/.test(url)) {
       throw new Error("只允许打开发布页链接");
@@ -394,6 +417,7 @@ if (!gotLock) {
     installSkinFromArgv(argv);
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
     }
   });
@@ -437,6 +461,10 @@ if (!gotLock) {
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  });
+
+  app.on("before-quit", () => {
+    isQuitting = true;
   });
 
   app.on("window-all-closed", () => {

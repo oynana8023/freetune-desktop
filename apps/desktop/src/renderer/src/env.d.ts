@@ -121,6 +121,8 @@ declare global {
         reveal(target: "data" | "logs" | "diagnostics", filePath?: string): Promise<RpcResult<boolean>>;
         openExternal(url: string): Promise<RpcResult<boolean>>;
         onAction(cb: (action: string) => void): () => void;
+        closeChoice(action: "tray" | "quit" | "cancel", remember?: boolean): Promise<RpcResult<boolean>>;
+        onCloseRequest(cb: () => void): () => void;
       };
       diag: {
         export(): Promise<RpcResult<DiagResult>>;
