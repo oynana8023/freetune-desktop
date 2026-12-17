@@ -152,7 +152,8 @@ try {
   // 等行内容真正渲染出来再读文本（切页签瞬间可能先匹配到空行）
   await win.waitForFunction(() => (document.querySelector(".library-page .song-row")?.textContent || "").includes("p4-tone"), null, { timeout: 8000 });
   const localRow = win.locator(".library-page .song-row").first();
-  const localText = clean(await localRow.innerText());
+  // 行带 content-visibility:auto，未实际绘制时 innerText 为空；用 textContent 取文本
+  const localText = clean(await localRow.textContent());
   log("C local row:", localText);
   expect(localText.includes("p4-tone"), "本地音乐列出预置的 WAV 曲目");
 
