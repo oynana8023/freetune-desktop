@@ -328,14 +328,15 @@ try {
       try {
         const boot = await window.freetune.plugins.bootstrap();
         const metas = boot.ok ? boot.data.metas : [];
-        out.hasDemo = metas.some((m) => m.platform === "demo-full");
-        if (out.hasDemo) {
-          const s = await window.freetune.plugins.search("demo-full", "晨光序曲", 1, "music");
+        const meta = metas.find((m) => !m.failed && m.capabilities?.includes("search") && m.capabilities?.includes("play"));
+        out.hasPlugin = Boolean(meta);
+        if (meta) {
+          const s = await window.freetune.plugins.search(meta.platform, "周杰伦", 1, "music");
           const list = s.ok ? (Array.isArray(s.data) ? s.data : s.data?.data ?? []) : [];
           const item = list[0];
           out.itemTitle = item?.title ?? null;
           if (item) {
-            const src = await window.freetune.plugins.mediaSource("demo-full", item, "high");
+            const src = await window.freetune.plugins.mediaSource(meta.platform, item, "high");
             const url = src.ok ? src.data?.url : null;
             out.url = url || null;
             out.artwork = item.artwork || null;
@@ -362,7 +363,7 @@ try {
   expect(proto.deniedStatus === 403, "不在音乐库的本地路径被拒绝（403）");
   const audioCacheDir = path.join(userData, "cache", "audio");
   const coverCacheDir = path.join(userData, "cache", "covers");
-  if (proto.hasDemo && proto.url) {
+  if (proto.hasPlugin && proto.url) {
     const key = crypto.createHash("sha1").update(proto.url, "utf8").digest("hex");
     const listCache = () =>
       fs.existsSync(audioCacheDir)
@@ -392,7 +393,7 @@ try {
     expect(full.audioFullStatus === 200 && afterFull.some((n) => !n.endsWith(".json") && !n.endsWith(".part")), `完整拉取后写入音频缓存（${full.audioBytes} bytes）`);
     expect(full.coverStatus === 200 && (full.coverBytes || 0) > 0 && fs.existsSync(coverCacheDir) && fs.readdirSync(coverCacheDir).length > 0, `封面经 ft-cover 缓存（${full.coverBytes} bytes）`);
   } else {
-    log("F skip remote cache checks | hasDemo:", proto.hasDemo, "| remoteError:", proto.remoteError || "(none)");
+    log("F skip remote cache checks | hasPlugin:", proto.hasPlugin, "| remoteError:", proto.remoteError || "(none)");
   }
   const stats = await win.evaluate(() => window.freetune.cache.stats());
   log("F cache.stats:", JSON.stringify(stats.ok ? stats.data : stats));
