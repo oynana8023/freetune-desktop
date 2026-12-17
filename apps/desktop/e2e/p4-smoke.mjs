@@ -149,7 +149,8 @@ try {
   log("C tabs:", tabs.join(" | "));
   expect(tabs.length === 5 && tabs.some((t) => t.includes("我的歌单")) && tabs.some((t) => t.includes("本地音乐")), "音乐库 5 个分类页签");
   await win.click('.lib-tab:has-text("本地音乐")');
-  await win.waitForSelector(".library-page .song-row", { timeout: 5000 });
+  // 等行内容真正渲染出来再读文本（切页签瞬间可能先匹配到空行）
+  await win.waitForFunction(() => (document.querySelector(".library-page .song-row")?.textContent || "").includes("p4-tone"), null, { timeout: 8000 });
   const localRow = win.locator(".library-page .song-row").first();
   const localText = clean(await localRow.innerText());
   log("C local row:", localText);
