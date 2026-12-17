@@ -148,6 +148,7 @@ function createWindow(): void {
     minHeight: 680,
     backgroundColor: "#F6F8F7",
     title: "FreeTune",
+    icon: path.join(app.getAppPath(), "resources", "icon.ico"),
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

@@ -58,7 +58,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "resources/icon.ico"
     },
     "portable": {
       "artifactName": "FreeTune-${version}-portable.exe"
@@ -70,7 +71,17 @@
       "artifactName": "FreeTune-${version}-setup.exe",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "FreeTune"
+      "shortcutName": "FreeTune",
+      "language": "2052",
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "displayLanguageSelector": false,
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
+      "installerHeader": "resources/installerHeader.png",
+      "installerSidebar": "resources/installerSidebar.png",
+      "uninstallerSidebar": "resources/uninstallerSidebar.png"
     }
   },
   "dependencies": {

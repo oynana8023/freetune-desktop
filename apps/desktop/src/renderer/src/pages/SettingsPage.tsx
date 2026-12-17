@@ -21,6 +21,7 @@ import type {
   WeatherNow,
 } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
+import logoUrl from "../assets/logo.png";
 
 interface Props {
   settings: Settings | null;
@@ -497,6 +498,7 @@ export function SettingsPage({
       <section className="settings-sec" aria-label="关于">
         <h2 className="settings-sec-title">关于</h2>
         <div className="settings-card settings-about">
+          <img className="settings-about-logo" src={logoUrl} alt="FreeTune 图标" width={56} height={56} />
           <p className="settings-about-name">
             FreeTune Desktop <span className="num">v{info?.version ?? ""}</span>
           </p>

@@ -6590,3 +6590,16 @@ html[data-reduce-motion="true"] *::after {
   height: 36px;
   padding: 0 16px;
 }
+
+/* P6 关于页品牌图标 */
+.settings-about {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-about-logo {
+  display: block;
+  margin-bottom: 6px;
+  object-fit: contain;
+}
