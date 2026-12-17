@@ -184,7 +184,7 @@ try {
   }));
   log("E plugins |", JSON.stringify(pc));
   expect(!pc.hasLead, "插件页不再出现长说明文案");
-  expect(pc.subCard && pc.subInput && pc.subPlaceholder === "粘贴订阅地址", "订阅地址输入卡存在");
+  expect(pc.subCard && pc.subInput && pc.subPlaceholder.includes("Gitee") && pc.subPlaceholder.includes("GitHub"), "订阅地址输入卡存在（支持仓库链接）");
   if (pc.rows === 0) expect(pc.subCard, "空壳状态显示订阅输入卡");
   else expect(pc.hasSwitch === pc.rows, "已安装列表每行有启停开关");
 

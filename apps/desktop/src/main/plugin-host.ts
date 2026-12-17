@@ -52,7 +52,30 @@ interface LoadedPlugin {
   searchTypes: string[];
 }
 
-function loadPlugin(platform: string, code: string): LoadedPlugin {
+const ABILITY_METHODS: [string, string][] = [
+  ["search", "搜索"],
+  ["getMediaSource", "播放"],
+  ["getLyric", "歌词"],
+  ["getMusicComments", "评论"],
+  ["getTopLists", "榜单"],
+  ["getPlaylistInfo", "歌单"],
+  ["getAlbumInfo", "专辑"],
+  ["getArtistWorks", "歌手"],
+  ["getMusicMVs", "MV"],
+  ["getArtistImages", "写真"],
+];
+
+function deriveAbilities(exported: AnyRecord): string[] {
+  const out: string[] = [];
+  for (const [method, label] of ABILITY_METHODS) {
+    if (typeof exported[method] === "function") out.push(label);
+  }
+  if (typeof exported.importMusicItem === "function" || typeof exported.importPlaylist === "function") out.push("链接导入");
+  if (typeof exported.getAuthStatus === "function") out.push("登录");
+  return out;
+}
+
+function runModule(platform: string, code: string): AnyRecord {
   const moduleObj: { exports: AnyRecord } = { exports: {} };
   const context = vm.createContext({
     module: moduleObj,
@@ -79,12 +102,49 @@ function loadPlugin(platform: string, code: string): LoadedPlugin {
     timeout: 5000,
   });
   wrapper.call(moduleObj.exports, moduleObj, moduleObj.exports, context.require, context.env);
-  const exported = moduleObj.exports as AnyRecord;
-  plugins.set(platform, exported);
-  const methods = Object.keys(exported).filter((k) => typeof exported[k] === "function");
+  return moduleObj.exports as AnyRecord;
+}
+
+function searchTypesOf(exported: AnyRecord): string[] {
   const rawTypes = Array.isArray(exported.supportedSearchType) ? (exported.supportedSearchType as unknown[]) : [];
   const searchTypes = rawTypes.filter((t): t is string => typeof t === "string");
-  return { methods, searchTypes: searchTypes.length ? searchTypes : ["music"] };
+  return searchTypes.length ? searchTypes : ["music"];
+}
+
+function loadPlugin(platform: string, code: string): LoadedPlugin {
+  const exported = runModule(platform, code);
+  plugins.set(platform, exported);
+  const methods = Object.keys(exported).filter((k) => typeof exported[k] === "function");
+  return { methods, searchTypes: searchTypesOf(exported) };
+}
+
+function inspectPlugin(code: string): {
+  platform: string;
+  name: string;
+  version: string;
+  desc: string;
+  abilities: string[];
+  accountRoute?: string;
+  methods: string[];
+  searchTypes: string[];
+} {
+  const exported = runModule("(inspect)", code);
+  const methods = Object.keys(exported).filter((k) => typeof exported[k] === "function");
+  const abilities = Array.isArray(exported.abilities)
+    ? (exported.abilities as unknown[]).filter((x): x is string => typeof x === "string")
+    : deriveAbilities(exported);
+  const desc =
+    typeof exported.desc === "string" ? exported.desc : typeof exported.description === "string" ? exported.description : "";
+  return {
+    platform: typeof exported.platform === "string" ? exported.platform.trim() : "",
+    name: typeof exported.name === "string" ? exported.name.trim() : "",
+    version: typeof exported.version === "string" ? exported.version.trim() : "",
+    desc,
+    abilities,
+    accountRoute: typeof exported.accountRoute === "string" ? exported.accountRoute : undefined,
+    methods,
+    searchTypes: searchTypesOf(exported),
+  };
 }
 
 function resolveMethod(exported: AnyRecord, name: string): unknown {
@@ -127,6 +187,10 @@ port.on("message", async (event) => {
       credentials.set(platform, typeof msg.credential === "string" ? msg.credential : "");
       const loaded = loadPlugin(platform, String(msg.code ?? ""));
       reply({ ok: true, result: loaded });
+      return;
+    }
+    if (msg.kind === "inspect") {
+      reply({ ok: true, result: inspectPlugin(String(msg.code ?? "")) });
       return;
     }
     if (msg.kind === "unload") {

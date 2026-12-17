@@ -60,6 +60,7 @@ declare global {
         refresh(): Promise<RpcResult<PluginUpdateCheck>>;
         parseSubscription(url: string): Promise<RpcResult<SubscriptionParsed>>;
         installSubscription(url: string, platforms: string[]): Promise<RpcResult<PluginSync>>;
+        importLocal(): Promise<RpcResult<PluginSync | null>>;
         setEnabled(platform: string, enabled: boolean): Promise<RpcResult<PluginSync>>;
         uninstall(platform: string): Promise<RpcResult<PluginSync>>;
         comments(platform: string, item: unknown, page?: number): Promise<RpcResult<CommentPage>>;

@@ -6444,6 +6444,12 @@ html[data-reduce-motion="true"] *::after {
   flex: none;
 }
 
+.pc-sub-row .pc-sub-local {
+  height: 38px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+}
+
 .pc-error {
   margin: 0;
   font-size: 13px;

@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.4.2 · 「仓库链接与本地插件」
+
+### 新增
+
+- **插件仓库链接自动识别**：插件中心订阅框可直接粘贴 Gitee / GitHub 仓库地址（含 `.git` 后缀、`tree` / `blob` / `raw` 子路径与不带协议的写法）自动定位订阅清单：优先 `plugins/manifest.json`、其次根目录 `manifest.json`，自动尝试 `main` / `master` 分支，未命中时回退仓库 API 的默认分支；仍兼容直接清单地址与普通基础地址。
+- **导入本地插件文件**：插件中心新增「导入本地插件」按钮，可从本机选择 `.js` 插件文件（支持多选）；在沙箱读取模块声明的 `platform` / `name` / `version` / `desc` / 能力并校验，复制到 `userData/plugins/`、写入已安装列表并立即加载；非法文件按文件名给出原因，卸载时自动清理插件代码文件。
+
+### 验证
+
+- `npm run typecheck` / `npm run lint`（0 错误，2 条既有 warning）/ `npm test`（desktop 28 + hub 15 通过）/ `npm run build` 通过。
+- 新增单测 `test/subscription-source.test.mjs`（10 项）与 e2e `p5-v042.mjs`（Gitee 仓库链接解析出 4 个音源、本地 HTTP 订阅解析→导入→校验→卸载全链路、本地插件导入/非法文件报错/卸载清理）；`p5-v04-p4.mjs` 回归通过。
+
 ## 0.4.1 · 「新标 · 液态玻璃」
 
 ### 修复

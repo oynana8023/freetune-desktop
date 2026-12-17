@@ -27,6 +27,7 @@ const api = {
     parseSubscription: (url: string) => ipcRenderer.invoke("ft:plugins:parse-subscription", url),
     installSubscription: (url: string, platforms: string[]) =>
       ipcRenderer.invoke("ft:plugins:install-subscription", url, platforms),
+    importLocal: () => ipcRenderer.invoke("ft:plugins:import-local"),
     setEnabled: (platform: string, enabled: boolean) => ipcRenderer.invoke("ft:plugins:set-enabled", platform, enabled),
     uninstall: (platform: string) => ipcRenderer.invoke("ft:plugins:uninstall", platform),
     comments: (platform: string, item: unknown, page = 1) =>

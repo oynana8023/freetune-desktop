@@ -25,6 +25,17 @@ export interface LoadedPlugin {
   searchTypes: string[];
 }
 
+export interface PluginInspect {
+  platform: string;
+  name: string;
+  version: string;
+  desc: string;
+  abilities: string[];
+  accountRoute?: string;
+  methods: string[];
+  searchTypes: string[];
+}
+
 /** 插件宿主：utilityProcess + vm 沙箱，协议为 { id, kind, ... } 请求 / { id, ok, result|error } 响应 */
 export class PluginManager {
   private child: UtilityProcess | null = null;
@@ -103,6 +114,11 @@ export class PluginManager {
       else this.defs.delete(platform);
       throw e;
     }
+  }
+
+  /** 在沙箱中执行插件顶层代码，只取元数据（不注册为已加载插件） */
+  async inspect(code: string): Promise<PluginInspect> {
+    return this.rpc<PluginInspect>({ kind: "inspect", code }, 20000);
   }
 
   async setCredential(platform: string, cookie: string): Promise<void> {

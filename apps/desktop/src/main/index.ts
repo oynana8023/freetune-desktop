@@ -8,8 +8,10 @@ import { fetchWeather, geocodeCity, resolveLocationByIp } from "./weather";
 import { PluginManager } from "./pluginManager";
 import {
   checkPluginUpdates,
+  importLocalPluginFiles,
   installSubscription,
   parseSubscription,
+  pickLocalPluginFiles,
   setPluginEnabled,
   syncPlugins,
   uninstallPlugin,
@@ -220,6 +222,14 @@ function registerIpc(): void {
   safeHandle("ft:plugins:parse-subscription", (url: string) => parseSubscription(url));
   safeHandle("ft:plugins:install-subscription", async (url: string, platforms: string[]) => {
     const sync = await installSubscription(pluginLoader, url, platforms);
+    pluginsReady = Promise.resolve(sync);
+    lastPluginSync = sync;
+    return sync;
+  });
+  safeHandle("ft:plugins:import-local", async () => {
+    const files = await pickLocalPluginFiles();
+    if (files.length === 0) return null;
+    const sync = await importLocalPluginFiles(pluginLoader, (code) => pluginManager.inspect(code), files);
     pluginsReady = Promise.resolve(sync);
     lastPluginSync = sync;
     return sync;

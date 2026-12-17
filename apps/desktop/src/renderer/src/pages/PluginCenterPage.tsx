@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CalendarCheck, LogIn, LogOut, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
+import { CalendarCheck, FolderOpen, LogIn, LogOut, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
 import type {
   AccountInfo,
   AuthStatus,
@@ -75,6 +75,7 @@ export function PluginCenterPage({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
+  const [importingLocal, setImportingLocal] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
 
@@ -176,6 +177,24 @@ export function PluginCenterPage({
     }
   };
 
+  const importLocal = async () => {
+    if (importingLocal) return;
+    setImportingLocal(true);
+    setSubError(null);
+    setInstallError(null);
+    try {
+      const sync = unwrap(await window.freetune.plugins.importLocal());
+      if (sync) {
+        onSync(sync);
+        setSubOpen(false);
+      }
+    } catch (err) {
+      setSubError(errMessage(err));
+    } finally {
+      setImportingLocal(false);
+    }
+  };
+
   const toggleEnabled = async (p: InstalledPlugin) => {
     setRowBusy(p.platform);
     setRowError(null);
@@ -219,16 +238,26 @@ export function PluginCenterPage({
       </div>
       <div className="pc-sub-row">
         <input
-          type="url"
+          type="text"
+          inputMode="url"
           className="pc-sub-input"
           value={subUrl}
           onChange={(e) => setSubUrl(e.target.value)}
-          placeholder="粘贴订阅地址"
+          placeholder="粘贴 Gitee / GitHub 仓库或订阅清单地址"
           aria-label="订阅地址"
           spellCheck={false}
         />
         <button type="submit" className="btn-primary" disabled={parsing || !subUrl.trim()}>
           {parsing ? "解析中…" : "解析并导入"}
+        </button>
+        <button
+          type="button"
+          className="btn-quiet pc-sub-local"
+          onClick={() => void importLocal()}
+          disabled={importingLocal}
+        >
+          <FolderOpen size={15} strokeWidth={1.5} aria-hidden />
+          {importingLocal ? "导入中…" : "导入本地插件"}
         </button>
       </div>
       {subError && (
