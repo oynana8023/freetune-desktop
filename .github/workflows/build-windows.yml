@@ -65,10 +65,33 @@ jobs:
         shell: pwsh
         run: Get-ChildItem apps/desktop/dist -File | Where-Object { $_.Extension -in '.exe','.zip','.yml' } | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
 
+      # 每种安装形态单独一个 artifact，下载时只拿自己要的那一个，不把三个版本打成一包
       - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
-          name: freetune-windows
+          name: freetune-windows-setup
+          path: apps/desktop/dist/*setup.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with:
+          name: freetune-windows-portable
+          path: apps/desktop/dist/*portable.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with:
+          name: freetune-windows-zip
+          path: apps/desktop/dist/*-win.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with:
+          name: freetune-windows-updater-meta
           path: |
-            apps/desktop/dist/*.exe
-            apps/desktop/dist/*.zip
             apps/desktop/dist/latest.yml
+            apps/desktop/dist/*setup.exe.blockmap
+          if-no-files-found: error
