@@ -31,7 +31,7 @@ import {
   renamePlaylist,
   toggleFavorite,
 } from "./library";
-import { getCacheStats, localMediaUrl, registerMediaSchemes, setupMediaProtocols } from "./media";
+import { clearCache, getCacheStats, localMediaUrl, registerMediaSchemes, setupMediaProtocols } from "./media";
 import { destroyTray, initTray } from "./tray";
 import { recordPlay, resetStats, summarize } from "./stats";
 import { exportDiagnostics, getAppInfo, setBootMs } from "./diagnostics";
@@ -345,6 +345,7 @@ function registerIpc(): void {
     return { url: localMediaUrl(item.id) };
   });
   safeHandle("ft:cache:stats", () => getCacheStats());
+  safeHandle("ft:cache:clear", () => clearCache());
   safeHandle("ft:skin:list", () => listSkins());
   safeHandle("ft:skin:active", () => getActiveSkin());
   safeHandle("ft:skin:apply", (id: string) => {

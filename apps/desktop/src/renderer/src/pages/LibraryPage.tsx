@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, FolderPlus, Play, Trash2 } from "lucide-react";
 import type { MusicItem, Playlist } from "../../../shared/types";
 import { SongRow } from "../components/SongRow";
@@ -53,6 +53,26 @@ export function LibraryPage({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const clearHistoryTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clearHistoryTimer.current) window.clearTimeout(clearHistoryTimer.current);
+    };
+  }, []);
+
+  const handleClearHistory = () => {
+    if (!confirmClearHistory) {
+      setConfirmClearHistory(true);
+      if (clearHistoryTimer.current) window.clearTimeout(clearHistoryTimer.current);
+      clearHistoryTimer.current = window.setTimeout(() => setConfirmClearHistory(false), 3000);
+      return;
+    }
+    if (clearHistoryTimer.current) window.clearTimeout(clearHistoryTimer.current);
+    setConfirmClearHistory(false);
+    onClearHistory();
+  };
 
   const selected = selectedId ? playlists.find((p) => p.id === selectedId) ?? null : null;
   const list = tab === "fav" ? favorites : tab === "history" ? history : localTracks;
@@ -152,8 +172,12 @@ export function LibraryPage({
           </button>
         </div>
         {tab === "history" && history.length > 0 && (
-          <button type="button" className="btn-quiet lib-clear" onClick={onClearHistory}>
-            清空记录
+          <button
+            type="button"
+            className={`btn-quiet lib-clear settings-danger${confirmClearHistory ? " is-confirming" : ""}`}
+            onClick={handleClearHistory}
+          >
+            {confirmClearHistory ? "再点一次确认" : "清空记录"}
           </button>
         )}
         {tab === "local" && (

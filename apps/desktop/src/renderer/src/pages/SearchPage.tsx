@@ -7,6 +7,27 @@ import { MediaCard } from "../components/MediaCard";
 import { platformOf, SEARCH_TYPE_LABELS, type DetailTarget, type MvRequest } from "../normalize";
 
 const PREFERRED_PLATFORMS = ["kg-lite", "ne-source", "qq-source", "kg-source"];
+const HISTORY_KEY = "ft.searchHistory";
+const MAX_HISTORY = 8;
+
+function readHistory(): string[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0).slice(0, MAX_HISTORY) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberSearch(text: string): string[] {
+  const next = [text, ...readHistory().filter((x) => x !== text)].slice(0, MAX_HISTORY);
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // 存储不可用时仅本次会话有效
+  }
+  return next;
+}
 
 interface Props {
   plugins: PluginMeta[];
@@ -37,10 +58,16 @@ export function SearchPage({
   const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<MusicItem[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [isEnd, setIsEnd] = useState(true);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => readHistory());
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const seqRef = useRef(0);
   const lastRunRef = useRef("");
+  const searchedRef = useRef({ query: "", plt: "", kind: "music" });
 
   const defaultPlatform = useMemo(() => {
     const hit = PREFERRED_PLATFORMS.map((p) => searchPlugins.find((x) => x.platform === p)).find(Boolean);
@@ -63,27 +90,61 @@ export function SearchPage({
     if (!types.includes(type)) setType("music");
   }, [types, type]);
 
-  const runSearch = useCallback(async (query: string, plt: string, kind: string) => {
+  const runSearch = useCallback(async (query: string, plt: string, kind: string, pageNo = 1, append = false) => {
     const text = query.trim();
     if (!text || !plt) return;
     const token = ++seqRef.current;
-    setLoading(true);
-    setError(null);
-    setErrorCode(null);
+    searchedRef.current = { query: text, plt, kind };
+    setSearchHistory(rememberSearch(text));
+    if (append) {
+      setLoadingMore(true);
+      setMoreError(null);
+    } else {
+      setLoading(true);
+      setError(null);
+      setErrorCode(null);
+    }
     try {
-      const res = unwrap(await window.freetune.plugins.search(plt, text, 1, kind));
+      const res = unwrap(await window.freetune.plugins.search(plt, text, pageNo, kind));
       if (token !== seqRef.current) return;
-      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
-      setResults(list);
+      const raw = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      const end = Array.isArray(res) ? true : res?.isEnd !== false;
+      if (append) {
+        setResults((prev) => {
+          const list = prev ?? [];
+          const seen = new Set(list.map((x) => `${x.platform}:${x.id}`));
+          return [...list, ...raw.filter((x) => !seen.has(`${x.platform}:${x.id}`))];
+        });
+        setPage(pageNo);
+        setIsEnd(end || raw.length === 0);
+      } else {
+        setResults(raw);
+        setPage(1);
+        setIsEnd(end);
+        setMoreError(null);
+      }
     } catch (e) {
       if (token !== seqRef.current) return;
-      setResults(null);
-      setError(errMessage(e));
-      setErrorCode(e instanceof ApiError ? e.code : null);
+      if (append) {
+        setMoreError(errMessage(e));
+      } else {
+        setResults(null);
+        setError(errMessage(e));
+        setErrorCode(e instanceof ApiError ? e.code : null);
+      }
     } finally {
-      if (token === seqRef.current) setLoading(false);
+      if (token === seqRef.current) {
+        if (append) setLoadingMore(false);
+        else setLoading(false);
+      }
     }
   }, []);
+
+  const loadMore = useCallback(() => {
+    const last = searchedRef.current;
+    if (loading || loadingMore || isEnd || !last.query) return;
+    void runSearch(last.query, last.plt, last.kind, page + 1, true);
+  }, [isEnd, loading, loadingMore, page, runSearch]);
 
   useEffect(() => {
     const text = initialQuery.trim();
@@ -114,6 +175,15 @@ export function SearchPage({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     rerun();
+  };
+
+  const clearSearchHistory = () => {
+    try {
+      window.localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // 忽略
+    }
+    setSearchHistory([]);
   };
 
   const keyword = q.trim();
@@ -194,6 +264,32 @@ export function SearchPage({
       {!loading && !error && results === null && (
         <div className="search-state">
           <p>输入歌名或歌手，按回车就开始找。</p>
+          {searchHistory.length > 0 && (
+            <div className="search-history" aria-label="最近搜索">
+              <div className="search-history-head">
+                <span>最近搜索</span>
+                <button type="button" className="btn-quiet" onClick={clearSearchHistory}>
+                  清空
+                </button>
+              </div>
+              <div className="search-history-chips">
+                {searchHistory.map((text) => (
+                  <button
+                    key={text}
+                    type="button"
+                    className="search-history-chip"
+                    onClick={() => {
+                      setQ(text);
+                      lastRunRef.current = `${platform}|${text}|${type}`;
+                      void runSearch(text, platform, type);
+                    }}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -261,6 +357,23 @@ export function SearchPage({
             </div>
           )}
         </section>
+      )}
+
+      {!loading && !error && results !== null && results.length > 0 && !isEnd && (
+        <div className="search-more">
+          {moreError ? (
+            <div className="search-state is-error" role="alert">
+              <p>加载更多失败：{moreError}</p>
+              <button type="button" className="btn-quiet" onClick={loadMore}>
+                重试
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn-quiet search-more-btn" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? "加载中…" : "加载更多"}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

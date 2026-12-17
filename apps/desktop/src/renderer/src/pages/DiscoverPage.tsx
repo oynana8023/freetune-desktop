@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowLeft, ArrowRight, Link2, ListMusic, Music2, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight, Disc3, Link2, ListMusic, Music2, Play } from "lucide-react";
 import type {
   City,
+  ListPage,
   MusicItem,
   PluginMeta,
   RecommendTag,
   RecommendTags,
+  RpcResult,
   TopListGroup,
   WeatherNow,
 } from "../../../shared/types";
@@ -139,7 +141,98 @@ function SkeletonCards({ count }: { count: number }) {
   );
 }
 
-/* ---------- 今日精选 ---------- */
+/* ---------- 今日精选 + 新碟速报 ---------- */
+
+interface FreshState {
+  status: "loading" | "ok" | "error";
+  items: MusicItem[];
+}
+
+function findNewTag(tags: RecommendTags | null | undefined): RecommendTag | null {
+  const all: RecommendTag[] = [];
+  if (tags?.pinned) all.push(tags.pinned);
+  for (const g of tags?.data ?? []) {
+    for (const t of g?.data ?? []) {
+      if (t && typeof t.id === "string") all.push(t);
+    }
+  }
+  return all.find((t) => t.id === "__new" || /新碟|新专辑/.test(str(t.title))) ?? null;
+}
+
+async function settle<T>(p: Promise<RpcResult<T>>): Promise<{ ok: true; data: T } | { ok: false }> {
+  try {
+    return { ok: true, data: unwrap(await p) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function FreshAlbumsCard({
+  state,
+  platform,
+  onOpenDetail,
+  onRetry,
+}: {
+  state: FreshState;
+  platform: string;
+  onOpenDetail: (d: DetailTarget) => void;
+  onRetry: () => void;
+}) {
+  return (
+    <aside className="fresh-card" aria-label="新碟速报" aria-busy={state.status === "loading"}>
+      <header className="fresh-head">
+        <h2 className="fresh-title">新碟速报</h2>
+      </header>
+      {state.status === "loading" ? (
+        <div className="fresh-rows" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div className="fresh-row is-skeleton" key={i}>
+              <span className="fresh-cover sk-block" />
+              <span className="fresh-text">
+                <span className="sk-line sk-block" style={{ width: "72%", marginTop: 0 }} />
+                <span className="sk-line sk-block" style={{ width: "46%" }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : state.status === "error" ? (
+        <div className="fresh-state" role="alert">
+          <span>新碟暂时没取到</span>
+          <button type="button" className="btn-quiet" onClick={onRetry}>
+            重试
+          </button>
+        </div>
+      ) : state.items.length === 0 ? (
+        <p className="fresh-state">这个音源暂时没有新碟。</p>
+      ) : (
+        <ul className="fresh-rows">
+          {state.items.slice(0, 3).map((album, i) => {
+            const plt = platformOf(album, platform);
+            const cover = artworkOf(album);
+            return (
+              <li key={`${album.id ?? i}-${plt}`}>
+                <button
+                  type="button"
+                  className="fresh-row"
+                  onClick={() => onOpenDetail({ kind: "album", platform: plt, item: album })}
+                  aria-label={`专辑 ${titleOf(album)}`}
+                >
+                  <span className="fresh-cover" aria-hidden>
+                    {cover ? <img src={coverSrc(cover)} alt="" loading="lazy" /> : <Disc3 size={18} strokeWidth={1.5} />}
+                  </span>
+                  <span className="fresh-text">
+                    <span className="fresh-name">{titleOf(album)}</span>
+                    <span className="fresh-artist">{authorOf(album) || "未知歌手"}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </aside>
+  );
+}
 
 function HeroSection({
   plugins,
@@ -155,37 +248,52 @@ function HeroSection({
   const platform = useMemo(() => pickPlatform(plugins, "sheet"), [plugins]);
   const sourceName = plugins.find((p) => p.platform === platform)?.name ?? "";
   const [remote, setRemote] = useState<{ item: MusicItem } | null | undefined>(undefined);
+  const [fresh, setFresh] = useState<FreshState>({ status: "loading", items: [] });
+  const [freshKey, setFreshKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!platform) {
       setRemote(null);
+      setFresh({ status: "ok", items: [] });
       return;
     }
     let cancelled = false;
     setRemote(undefined);
+    setFresh({ status: "loading", items: [] });
     void (async () => {
+      let tags: RecommendTags | null | undefined = null;
       try {
-        const tags = unwrap(await window.freetune.plugins.recommendTags(platform));
-        if (cancelled) return;
-        const tag = tags?.pinned ?? tags?.data?.[0]?.data?.[0] ?? null;
-        if (!tag) {
-          setRemote(null);
-          return;
-        }
-        const res = unwrap(await window.freetune.plugins.recommendPlaylists(platform, tag, 1));
-        if (cancelled) return;
-        const first = Array.isArray(res?.data) ? (res.data[0] ?? null) : null;
-        setRemote(first ? { item: first } : null);
+        tags = unwrap(await window.freetune.plugins.recommendTags(platform));
       } catch {
-        if (!cancelled) setRemote(null);
+        if (!cancelled) {
+          setRemote(null);
+          setFresh({ status: "error", items: [] });
+        }
+        return;
+      }
+      if (cancelled) return;
+      const heroTag = tags?.pinned ?? tags?.data?.[0]?.data?.[0] ?? null;
+      const newTag = findNewTag(tags);
+      const [heroRes, freshRes] = await Promise.all([
+        heroTag ? settle<ListPage>(window.freetune.plugins.recommendPlaylists(platform, heroTag, 1)) : Promise.resolve(null),
+        newTag ? settle<ListPage>(window.freetune.plugins.recommendPlaylists(platform, newTag, 1)) : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+      const first = heroRes?.ok && Array.isArray(heroRes.data?.data) ? (heroRes.data.data[0] ?? null) : null;
+      setRemote(first ? { item: first } : null);
+      if (!freshRes) setFresh({ status: "ok", items: [] });
+      else if (freshRes.ok) {
+        setFresh({ status: "ok", items: Array.isArray(freshRes.data?.data) ? freshRes.data.data.slice(0, 3) : [] });
+      } else {
+        setFresh({ status: "error", items: [] });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [platform]);
+  }, [platform, freshKey]);
 
   const recent = useMemo(
     () => history.filter((h) => h && h.title && h.id !== undefined).slice(0, 20),
@@ -228,14 +336,19 @@ function HeroSection({
 
   if (remote === undefined) {
     return (
-      <section className="hero-card is-loading" aria-label="今日精选" aria-busy="true">
-        <div className="hero-text">
-          <span className="sk-line sk-block" style={{ width: "64px" }} />
-          <span className="sk-line sk-block" style={{ width: "56%", height: "26px", marginTop: "14px" }} />
-          <span className="sk-line sk-block" style={{ width: "38%" }} />
-        </div>
-        <span className="hero-cover sk-block" />
-      </section>
+      <div className="hero-row">
+        <section className="hero-card is-loading" aria-label="今日精选" aria-busy="true">
+          <div className="hero-text">
+            <span className="sk-line sk-block" style={{ width: "64px" }} />
+            <span className="sk-line sk-block" style={{ width: "56%", height: "26px", marginTop: "14px" }} />
+            <span className="sk-line sk-block" style={{ width: "38%" }} />
+          </div>
+          <span className="hero-cover sk-block" />
+        </section>
+        {platform && (
+          <FreshAlbumsCard state={fresh} platform={platform} onOpenDetail={onOpenDetail} onRetry={() => setFreshKey((k) => k + 1)} />
+        )}
+      </div>
     );
   }
   if (!hero && !fallback) return null;
@@ -249,32 +362,37 @@ function HeroSection({
   const cover = hero ? artworkOf(hero) : fallback ? artworkOf(fallback) : "";
 
   return (
-    <section className="hero-card" aria-label="今日精选">
-      <div className="hero-text">
-        <p className="hero-kicker">{hero ? "今日精选" : "继续听"}</p>
-        <h2 className="hero-title">{title}</h2>
-        {sub && <p className="hero-sub">{sub}</p>}
-        <div className="hero-actions">
-          <button type="button" className="btn-primary hero-play" onClick={() => void playHero()} disabled={busy}>
-            <Play size={16} strokeWidth={1.5} fill="currentColor" aria-hidden />
-            {busy ? "正在准备…" : "立即播放"}
-          </button>
-          {hero && (
-            <button type="button" className="btn-quiet hero-view" onClick={openHero}>
-              查看
+    <div className="hero-row">
+      <section className="hero-card" aria-label="今日精选">
+        <div className="hero-text">
+          <p className="hero-kicker">{hero ? "今日精选" : "继续听"}</p>
+          <h2 className="hero-title">{title}</h2>
+          {sub && <p className="hero-sub">{sub}</p>}
+          <div className="hero-actions">
+            <button type="button" className="btn-primary hero-play" onClick={() => void playHero()} disabled={busy}>
+              <Play size={16} strokeWidth={1.5} fill="currentColor" aria-hidden />
+              {busy ? "正在准备…" : "立即播放"}
             </button>
+            {hero && (
+              <button type="button" className="btn-quiet hero-view" onClick={openHero}>
+                查看
+              </button>
+            )}
+          </div>
+          {err && (
+            <p className="hero-err" role="alert">
+              {err}
+            </p>
           )}
         </div>
-        {err && (
-          <p className="hero-err" role="alert">
-            {err}
-          </p>
-        )}
-      </div>
-      <div className="hero-cover">
-        {cover ? <img src={coverSrc(cover)} alt="" /> : <ListMusic size={40} strokeWidth={1.5} aria-hidden />}
-      </div>
-    </section>
+        <div className="hero-cover">
+          {cover ? <img src={coverSrc(cover)} alt="" /> : <ListMusic size={40} strokeWidth={1.5} aria-hidden />}
+        </div>
+      </section>
+      {platform && (
+        <FreshAlbumsCard state={fresh} platform={platform} onOpenDetail={onOpenDetail} onRetry={() => setFreshKey((k) => k + 1)} />
+      )}
+    </div>
   );
 }
 

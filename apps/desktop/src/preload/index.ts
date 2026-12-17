@@ -80,6 +80,7 @@ const api = {
   },
   cache: {
     stats: () => ipcRenderer.invoke("ft:cache:stats"),
+    clear: () => ipcRenderer.invoke("ft:cache:clear"),
   },
   skin: {
     list: () => ipcRenderer.invoke("ft:skin:list"),

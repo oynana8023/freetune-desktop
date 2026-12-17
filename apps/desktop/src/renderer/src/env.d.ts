@@ -107,6 +107,7 @@ declare global {
       };
       cache: {
         stats(): Promise<RpcResult<{ audioMB: number; coversMB: number }>>;
+        clear(): Promise<RpcResult<{ audioMB: number; coversMB: number }>>;
       };
       skin: {
         list(): Promise<RpcResult<SkinList>>;

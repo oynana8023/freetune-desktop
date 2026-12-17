@@ -89,7 +89,8 @@ export function SettingsPage({
   const [searching, setSearching] = useState(false);
   const [cityError, setCityError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
-  const [confirm, setConfirm] = useState<"stats" | "history" | null>(null);
+  const [confirm, setConfirm] = useState<"stats" | "history" | "cache" | null>(null);
+  const [cache, setCache] = useState<{ audioMB: number; coversMB: number } | null>(null);
   const confirmTimer = useRef<number | null>(null);
   const [updater, setUpdater] = useState<UpdaterStatus | null>(null);
   const [checking, setChecking] = useState(false);
@@ -114,6 +115,12 @@ export function SettingsPage({
       try {
         const u = unwrap(await window.freetune.updater.status());
         if (!cancelled) setUpdater(u);
+      } catch {
+        // 忽略
+      }
+      try {
+        const c = unwrap(await window.freetune.cache.stats());
+        if (!cancelled) setCache(c);
       } catch {
         // 忽略
       }
@@ -151,17 +158,28 @@ export function SettingsPage({
     }
   };
 
-  const askConfirm = (kind: "stats" | "history") => {
+  const askConfirm = (kind: "stats" | "history" | "cache") => {
     if (confirm === kind) {
       if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
       setConfirm(null);
       if (kind === "stats") void clearStats();
-      else void clearHistory();
+      else if (kind === "history") void clearHistory();
+      else void clearCacheNow();
       return;
     }
     setConfirm(kind);
     if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
     confirmTimer.current = window.setTimeout(() => setConfirm(null), 3000);
+  };
+
+  const clearCacheNow = async () => {
+    try {
+      const res = unwrap(await window.freetune.cache.clear());
+      setCache(res);
+      onToast("媒体缓存已清理");
+    } catch (e) {
+      onToast(`清理缓存失败：${errMessage(e)}`);
+    }
   };
 
   const clearStats = async () => {
@@ -398,6 +416,25 @@ export function SettingsPage({
               >
                 <Trash2 size={14} strokeWidth={1.5} aria-hidden />
                 {confirm === "stats" ? "再点一次确认" : "清空统计"}
+              </button>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">媒体缓存</span>
+              <span className="settings-row-desc">
+                {cache ? `音频 ${cache.audioMB} MB · 封面 ${cache.coversMB} MB` : "读取中…"}
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button
+                type="button"
+                className={`btn-quiet settings-danger${confirm === "cache" ? " is-confirming" : ""}`}
+                disabled={!cache || (cache.audioMB === 0 && cache.coversMB === 0)}
+                onClick={() => askConfirm("cache")}
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden />
+                {confirm === "cache" ? "再点一次确认" : "清理缓存"}
               </button>
             </div>
           </div>

@@ -356,3 +356,24 @@ export function getCacheStats(): { audioMB: number; coversMB: number } {
   const mb = (n: number): number => Math.round((n / (1024 * 1024)) * 10) / 10;
   return { audioMB: mb(sizeOf(audioDir())), coversMB: mb(sizeOf(coverDir())) };
 }
+
+/** 清空音频与封面缓存文件；正在占用/写入失败的文件跳过，返回清理后的统计 */
+export function clearCache(): { audioMB: number; coversMB: number } {
+  for (const dir of [audioDir(), coverDir()]) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      try {
+        fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      } catch {
+        // 文件被占用时保留，下次再清理
+      }
+    }
+  }
+  log("media", "已清理媒体缓存");
+  return getCacheStats();
+}

@@ -56,6 +56,25 @@ import { FreeListenPage } from "./pages/FreeListenPage";
 import { LocationDialog } from "./weather/LocationDialog";
 
 const QUALITY_KEY = "ft.quality";
+const VOLUME_KEY = "ft.volume";
+const SHUFFLE_KEY = "ft.shuffle";
+const REPEAT_KEY = "ft.repeat";
+
+function persistPref(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // 存储不可用时仅在本次会话生效
+  }
+}
+
+function readPref(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 export default function App() {
   const [view, setView] = useState<View>("discover");
@@ -673,9 +692,15 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState<RepeatMode>("off");
-  const [volume, setVolume] = useState(1);
+  const [shuffle, setShuffle] = useState(() => readPref(SHUFFLE_KEY) === "1");
+  const [repeat, setRepeat] = useState<RepeatMode>(() => {
+    const v = readPref(REPEAT_KEY);
+    return v === "all" || v === "one" ? v : "off";
+  });
+  const [volume, setVolume] = useState(() => {
+    const n = Number(readPref(VOLUME_KEY));
+    return Number.isFinite(n) && readPref(VOLUME_KEY) !== "" ? Math.min(1, Math.max(0, n)) : 1;
+  });
   const [qualityPref, setQualityPref] = useState<QualityTier>(() => {
     try {
       const v = window.localStorage.getItem(QUALITY_KEY);
@@ -704,6 +729,7 @@ export default function App() {
 
   const hlsRef = useRef<{ destroy: () => void } | null>(null);
   const switchingSourceRef = useRef(false);
+  const loadingStreamRef = useRef(false);
 
   /** 在其它可搜索音源里找同名歌曲，用于「换个源试试」与失败自动回退 */
   const findAltSource = useCallback(
@@ -767,6 +793,7 @@ export default function App() {
       try {
         const audio = audioRef.current;
         if (!audio) return;
+        loadingStreamRef.current = true;
         const oldHls = hlsRef.current;
         let streamUrl: string | null = null;
         let actual: QualityTier = wantQuality;
@@ -824,6 +851,7 @@ export default function App() {
           await audio.play();
         }
         if (token !== playTokenRef.current) return;
+        loadingStreamRef.current = false;
         if (resumeAt > 0) {
           try {
             audio.currentTime = resumeAt;
@@ -856,6 +884,7 @@ export default function App() {
           .record(item)
           .catch(() => {});
       } catch (e) {
+        loadingStreamRef.current = false;
         if (token !== playTokenRef.current) return;
         if (touched) setPlaying(false);
         if (!(e instanceof ApiError)) {
@@ -938,6 +967,19 @@ export default function App() {
 
   const playAtRef = useRef(playAt);
   playAtRef.current = playAt;
+  const fallbackApiRef = useRef<{ find: typeof findAltSource; play: typeof playAt } | null>(null);
+  fallbackApiRef.current = { find: findAltSource, play: playAt };
+  const audioErrorTriedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    persistPref(VOLUME_KEY, String(Math.round(volume * 100) / 100));
+  }, [volume]);
+  useEffect(() => {
+    persistPref(SHUFFLE_KEY, shuffle ? "1" : "0");
+  }, [shuffle]);
+  useEffect(() => {
+    persistPref(REPEAT_KEY, repeat);
+  }, [repeat]);
 
   useEffect(() => {
     const audio = new Audio();
@@ -983,10 +1025,37 @@ export default function App() {
       void playAtRef.current(list, next);
     };
     const onError = () => {
-      if (audio.src) {
-        setPlaying(false);
+      if (!audio.src || loadingStreamRef.current) return;
+      setPlaying(false);
+      const list = queueRef.current;
+      const idx = indexRef.current;
+      const item = idx >= 0 ? (list[idx] ?? null) : null;
+      if (!item || item.platform === "local") {
         toast("这首歌暂时播不了，换一首试试");
+        return;
       }
+      const key = `${item.platform}:${item.id}`;
+      if (audioErrorTriedRef.current.has(key)) {
+        toast("这首歌暂时播不了，换一首试试");
+        return;
+      }
+      audioErrorTriedRef.current.add(key);
+      void (async () => {
+        const api = fallbackApiRef.current;
+        if (!api) return;
+        const alt = await api.find(item);
+        if (!alt) {
+          toast("这首歌暂时播不了，换一首试试");
+          return;
+        }
+        const cur = queueRef.current;
+        const ci = indexRef.current;
+        const curItem = ci >= 0 ? cur[ci] : null;
+        if (!curItem || `${curItem.platform}:${curItem.id}` !== key) return;
+        const replaced = cur.map((x, i) => (i === ci ? alt.item : x));
+        toast(`已自动换源：${alt.pluginName}`);
+        void api.play(replaced, ci, { autoSwitched: true });
+      })();
     };
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onMeta);
@@ -996,11 +1065,6 @@ export default function App() {
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("error", onError);
     return () => {
-      hlsRef.current?.destroy();
-      hlsRef.current = null;
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
       audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("loadedmetadata", onMeta);
       audio.removeEventListener("durationchange", onMeta);
@@ -1008,6 +1072,11 @@ export default function App() {
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
       if (audioRef.current === audio) audioRef.current = null;
     };
   }, [toast]);

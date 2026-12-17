@@ -131,6 +131,8 @@ export function exportDiagnostics(metas: PluginMeta[], manifestVersion: string):
       daySkinId: settings.daySkinId,
       nightSkinId: settings.nightSkinId,
       desktopLyrics: settings.desktopLyrics,
+      closeAction: settings.closeAction,
+      appearance: settings.appearance,
     },
     library: {
       favorites: library.favorites.length,
