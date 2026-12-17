@@ -1,20 +1,33 @@
 /// <reference types="vite/client" />
 import type {
+  AccountInfo,
+  AuthStatus,
+  CheckInResult,
   City,
+  CommentPage,
   DesktopLyricsPrefs,
   DesktopLyricsState,
   LibraryData,
+  ListPage,
   LyricResult,
   MediaSource,
   MusicItem,
-  PluginMeta,
+  MvItem,
+  PluginSync,
+  QrLoginCreate,
+  QrLoginPoll,
+  RecommendTags,
   ResolvedSkin,
   RpcResult,
   SearchResult,
   Settings,
   SkinList,
   SkinMutation,
+  TopListGroup,
+  VideoSource,
   WeatherNow,
+  WxLoginCreate,
+  WxLoginPoll,
 } from "../../shared/types";
 
 declare global {
@@ -30,10 +43,38 @@ declare global {
         forecast(city: City): Promise<RpcResult<WeatherNow>>;
       };
       plugins: {
-        bootstrap(): Promise<RpcResult<PluginMeta[]>>;
+        bootstrap(): Promise<RpcResult<PluginSync>>;
         search(platform: string, query: string, page?: number, type?: string): Promise<RpcResult<SearchResult>>;
         mediaSource(platform: string, item: unknown, quality?: string): Promise<RpcResult<MediaSource>>;
         lyric(platform: string, item: unknown): Promise<RpcResult<LyricResult | null>>;
+        refresh(): Promise<RpcResult<PluginSync>>;
+        comments(platform: string, item: unknown, page?: number): Promise<RpcResult<CommentPage>>;
+        mvs(platform: string, item: unknown, page?: number): Promise<RpcResult<{ isEnd?: boolean; data?: MvItem[] }>>;
+        videoUrl(platform: string, video: unknown, quality?: string): Promise<RpcResult<VideoSource>>;
+        topLists(platform: string): Promise<RpcResult<TopListGroup[]>>;
+        topListDetail(platform: string, list: unknown, page?: number): Promise<RpcResult<ListPage>>;
+        playlistInfo(platform: string, playlist: unknown, page?: number): Promise<RpcResult<ListPage>>;
+        albumInfo(platform: string, album: unknown, page?: number): Promise<RpcResult<ListPage>>;
+        artistWorks(platform: string, artist: unknown, page?: number, type?: string): Promise<RpcResult<ListPage>>;
+        artistImages(
+          platform: string,
+          artist: unknown,
+          page?: number
+        ): Promise<RpcResult<{ isEnd?: boolean; data?: Record<string, unknown>[] }>>;
+        recommendTags(platform: string): Promise<RpcResult<RecommendTags>>;
+        recommendPlaylists(platform: string, tag: unknown, page?: number): Promise<RpcResult<ListPage>>;
+        importItem(platform: string, url: string): Promise<RpcResult<MusicItem | null>>;
+        importPlaylist(platform: string, url: string): Promise<RpcResult<MusicItem[] | null>>;
+        authStatus(platform: string): Promise<RpcResult<AuthStatus>>;
+        loginQrCreate(platform: string): Promise<RpcResult<QrLoginCreate>>;
+        loginQrPoll(platform: string, key: string): Promise<RpcResult<QrLoginPoll>>;
+        loginWxCreate(platform: string): Promise<RpcResult<WxLoginCreate>>;
+        loginWxPoll(platform: string, uuid: string): Promise<RpcResult<WxLoginPoll>>;
+        loginWxFinish(platform: string, code: string): Promise<RpcResult<Record<string, unknown> | null>>;
+        setCredential(platform: string, cookie: string): Promise<RpcResult<boolean>>;
+        logout(platform: string): Promise<RpcResult<boolean>>;
+        accountInfo(platform: string): Promise<RpcResult<AccountInfo | null>>;
+        checkIn(platform: string, force?: boolean): Promise<RpcResult<CheckInResult>>;
       };
       library: {
         get(): Promise<RpcResult<LibraryData>>;

@@ -9,10 +9,20 @@ interface Props {
   favoriteKeys: Set<string>;
   onPlay: (item: MusicItem, list: MusicItem[]) => void;
   onToggleFavorite: (item: MusicItem) => void;
+  onOpenMv?: (item: MusicItem) => void;
   onClearHistory: () => void;
 }
 
-export function LibraryPage({ favorites, history, activeItemId, favoriteKeys, onPlay, onToggleFavorite, onClearHistory }: Props) {
+export function LibraryPage({
+  favorites,
+  history,
+  activeItemId,
+  favoriteKeys,
+  onPlay,
+  onToggleFavorite,
+  onOpenMv,
+  onClearHistory,
+}: Props) {
   const [tab, setTab] = useState<"fav" | "history">("fav");
   const list = tab === "fav" ? favorites : history;
 
@@ -66,6 +76,7 @@ export function LibraryPage({ favorites, history, activeItemId, favoriteKeys, on
               favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
               onPlay={() => onPlay(item, list)}
               onToggleFavorite={() => onToggleFavorite(item)}
+              onOpenMv={onOpenMv ? () => onOpenMv(item) : undefined}
             />
           ))}
         </div>

@@ -100,6 +100,11 @@ describe("capabilities", () => {
     );
   });
 
+  it("Cookie 登录源与只导出单入口导入的源也能探测到 login / import", () => {
+    const probed = probeCapabilities({ getAuthStatus: () => 1, logout: () => 1, importMusicItem: () => 1 });
+    expect(probed.sort()).toEqual(["import", "login"]);
+  });
+
   it("只声明没实现 / 只实现没声明 → 都不进 effective", () => {
     const declared = declareCapabilities(["搜索", "播放", "MV", "未知标签"]);
     const probed = probeCapabilities({ search: true, getLyric: true });

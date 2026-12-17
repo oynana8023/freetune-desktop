@@ -1,6 +1,6 @@
-import { Compass, Library, Palette, Search } from "lucide-react";
+import { Compass, Library, Palette, Plug, Search } from "lucide-react";
 
-export type View = "discover" | "search" | "library" | "appearance";
+export type View = "discover" | "search" | "library" | "plugins" | "appearance";
 
 interface Props {
   view: View;
@@ -12,6 +12,7 @@ const NAV: { id: View; label: string; Icon: typeof Compass }[] = [
   { id: "discover", label: "发现", Icon: Compass },
   { id: "search", label: "搜索", Icon: Search },
   { id: "library", label: "音乐库", Icon: Library },
+  { id: "plugins", label: "插件中心", Icon: Plug },
 ];
 
 export function Sidebar({ view, pluginCount, onNavigate }: Props) {

@@ -6,7 +6,8 @@ import { initLogger, log } from "./logger";
 import { getSettings, patchSettings } from "./settings";
 import { fetchWeather, geocodeCity, resolveLocationByIp } from "./weather";
 import { PluginManager } from "./pluginManager";
-import { preparePlugins } from "./plugins";
+import { syncPlugins } from "./plugins";
+import { clearCredential, setCredential } from "./credentials";
 import { addHistory, clearHistory, getLibrary, toggleFavorite } from "./library";
 import {
   applySkin,
@@ -35,7 +36,7 @@ import type {
   City,
   DesktopLyricsPrefs,
   MusicItem,
-  PluginMeta,
+  PluginSync,
   ResolvedSkin,
   RpcResult,
   Settings,
@@ -43,16 +44,26 @@ import type {
 
 let mainWindow: BrowserWindow | null = null;
 const pluginManager = new PluginManager();
-let pluginsReady: Promise<PluginMeta[]> | null = null;
+let pluginsReady: Promise<PluginSync> | null = null;
 let pendingSkinFile: string | null = null;
 
-function bootstrapPlugins(): Promise<PluginMeta[]> {
+const pluginLoader = (platform: string, code: string, credential: string) => pluginManager.load(platform, code, credential);
+
+function bootstrapPlugins(): Promise<PluginSync> {
   if (!pluginsReady) {
-    pluginsReady = preparePlugins((platform, code) => pluginManager.load(platform, code)).catch((e) => {
+    pluginsReady = syncPlugins(pluginLoader, false).catch((e) => {
       pluginsReady = null;
       throw e;
     });
   }
+  return pluginsReady;
+}
+
+function refreshPlugins(): Promise<PluginSync> {
+  pluginsReady = syncPlugins(pluginLoader, true).catch((e) => {
+    pluginsReady = null;
+    throw e;
+  });
   return pluginsReady;
 }
 
@@ -115,6 +126,91 @@ function registerIpc(): void {
   );
   safeHandle("ft:plugins:lyric", (platform: string, item: unknown) =>
     pluginManager.call(platform, "getLyric", [item])
+  );
+  safeHandle("ft:plugins:refresh", () => refreshPlugins());
+  safeHandle("ft:plugins:comments", (platform: string, item: unknown, page = 1) =>
+    pluginManager.call(platform, "getMusicComments", [item, page])
+  );
+  safeHandle("ft:plugins:mvs", (platform: string, item: unknown, page = 1) =>
+    pluginManager.call(platform, "getMusicMVs", [item, page])
+  );
+  safeHandle("ft:plugins:video-url", (platform: string, video: unknown, quality = "high") =>
+    pluginManager.call(platform, "getVideoUrl", [video, quality])
+  );
+  safeHandle("ft:plugins:top-lists", (platform: string) => pluginManager.call(platform, "getTopLists", []));
+  safeHandle("ft:plugins:top-list-detail", (platform: string, list: unknown, page = 1) =>
+    pluginManager.call(platform, "getTopListDetail", [list, page])
+  );
+  safeHandle("ft:plugins:playlist-info", (platform: string, playlist: unknown, page = 1) =>
+    pluginManager.call(platform, "getPlaylistInfo", [playlist, page])
+  );
+  safeHandle("ft:plugins:album-info", (platform: string, album: unknown, page = 1) =>
+    pluginManager.call(platform, "getAlbumInfo", [album, page])
+  );
+  safeHandle("ft:plugins:artist-works", (platform: string, artist: unknown, page = 1, type = "music") =>
+    pluginManager.call(platform, "getArtistWorks", [artist, page, type])
+  );
+  safeHandle("ft:plugins:artist-images", (platform: string, artist: unknown, page = 1) =>
+    pluginManager.call(platform, "getArtistImages", [artist, page])
+  );
+  safeHandle("ft:plugins:recommend-tags", (platform: string) =>
+    pluginManager.call(platform, "getRecommendPlaylistTags", [])
+  );
+  safeHandle("ft:plugins:recommend-playlists", (platform: string, tag: unknown, page = 1) =>
+    pluginManager.call(platform, "getRecommendPlaylistsByTag", [tag, page])
+  );
+  safeHandle("ft:plugins:import-item", (platform: string, url: string) =>
+    pluginManager.call(platform, "importMusicItem", [url])
+  );
+  safeHandle("ft:plugins:import-playlist", (platform: string, url: string) =>
+    pluginManager.call(platform, "importPlaylist", [url])
+  );
+
+  const saveCredential = async (platform: string, raw: unknown): Promise<void> => {
+    const cookie = typeof raw === "string" ? raw.trim() : "";
+    if (!cookie) throw new Error("凭据为空");
+    if (cookie.length > 8192) throw new Error("凭据过长（上限 8192 字符）");
+    setCredential(platform, cookie);
+    await pluginManager.setCredential(platform, cookie).catch((e) => {
+      log("auth", `凭据同步到插件宿主失败：${(e as Error).message}`);
+    });
+  };
+  safeHandle("ft:plugins:auth-status", (platform: string) => pluginManager.call(platform, "getAuthStatus", []));
+  safeHandle("ft:plugins:login-qr-create", (platform: string) => pluginManager.call(platform, "loginQrCreate", []));
+  safeHandle("ft:plugins:login-qr-poll", async (platform: string, key: string) => {
+    const res = (await pluginManager.call(platform, "loginQrPoll", [key])) as
+      | { status?: string; credential?: unknown }
+      | null;
+    if (res && res.status === "success" && typeof res.credential === "string" && res.credential.trim()) {
+      await saveCredential(platform, res.credential);
+    }
+    return res;
+  });
+  safeHandle("ft:plugins:login-wx-create", (platform: string) => pluginManager.call(platform, "loginWxCreate", []));
+  safeHandle("ft:plugins:login-wx-poll", (platform: string, uuid: string) =>
+    pluginManager.call(platform, "loginWxPoll", [uuid])
+  );
+  safeHandle("ft:plugins:login-wx-finish", async (platform: string, code: string) => {
+    const res = (await pluginManager.call(platform, "loginByWx", [code])) as Record<string, unknown> | null;
+    if (res && typeof res === "object" && res.token) await saveCredential(platform, JSON.stringify(res));
+    return res;
+  });
+  safeHandle("ft:plugins:set-credential", async (platform: string, cookie: string) => {
+    await saveCredential(platform, cookie);
+    return true;
+  });
+  safeHandle("ft:plugins:logout", async (platform: string) => {
+    try {
+      await pluginManager.call(platform, "logout", []);
+    } finally {
+      clearCredential(platform);
+      await pluginManager.setCredential(platform, "").catch(() => undefined);
+    }
+    return true;
+  });
+  safeHandle("ft:plugins:account-info", (platform: string) => pluginManager.call(platform, "getAccountInfo", []));
+  safeHandle("ft:plugins:check-in", (platform: string, force = false) =>
+    pluginManager.call(platform, "checkIn", [Boolean(force)])
   );
   safeHandle("ft:library:get", () => getLibrary());
   safeHandle("ft:library:toggle-favorite", (item: MusicItem) => toggleFavorite(item));

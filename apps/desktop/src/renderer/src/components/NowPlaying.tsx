@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import {
   ChevronDown,
+  Clapperboard,
   Heart,
   ListMusic,
   Maximize2,
+  MessageCircle,
   Minimize2,
   Music2,
   Pause,
@@ -40,6 +42,9 @@ interface Props {
   lyricLines: LyricLine[];
   queueOpen: boolean;
   desktopLyricsOpen: boolean;
+  commentsOpen: boolean;
+  canComment: boolean;
+  onOpenMv?: () => void;
   onClose: () => void;
   onToggle: () => void;
   onPrev: () => void;
@@ -50,6 +55,7 @@ interface Props {
   onCycleRepeat: () => void;
   onToggleFavorite: () => void;
   onToggleQueue: () => void;
+  onToggleComments: () => void;
   onToggleDesktopLyrics: () => void;
 }
 
@@ -70,6 +76,9 @@ export function NowPlaying(props: Props) {
     lyricLines,
     queueOpen,
     desktopLyricsOpen,
+    commentsOpen,
+    canComment,
+    onOpenMv,
     onClose,
     onToggle,
     onPrev,
@@ -80,6 +89,7 @@ export function NowPlaying(props: Props) {
     onCycleRepeat,
     onToggleFavorite,
     onToggleQueue,
+    onToggleComments,
     onToggleDesktopLyrics,
   } = props;
 
@@ -89,6 +99,8 @@ export function NowPlaying(props: Props) {
   immersiveRef.current = immersive;
   const queueOpenRef = useRef(queueOpen);
   queueOpenRef.current = queueOpen;
+  const commentsOpenRef = useRef(commentsOpen);
+  commentsOpenRef.current = commentsOpen;
 
   const total = duration > 0 ? duration : (item?.duration ?? 0);
 
@@ -119,7 +131,7 @@ export function NowPlaying(props: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (immersiveRef.current) setImmersive(false);
-      else if (!queueOpenRef.current) onClose();
+      else if (!queueOpenRef.current && !commentsOpenRef.current) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -186,6 +198,24 @@ export function NowPlaying(props: Props) {
       <header className="stage-head">
         <span className="stage-kicker">正在播放</span>
         <div className="stage-head-actions">
+          {item && canComment && (
+            <button
+              type="button"
+              className={`btn-quiet stage-imm-btn${commentsOpen ? " is-on" : ""}`}
+              onClick={onToggleComments}
+              aria-label="评论"
+              aria-pressed={commentsOpen}
+            >
+              <MessageCircle size={14} strokeWidth={1.5} aria-hidden />
+              评论
+            </button>
+          )}
+          {item && onOpenMv && (
+            <button type="button" className="btn-quiet stage-imm-btn" onClick={onOpenMv} aria-label="播放 MV">
+              <Clapperboard size={14} strokeWidth={1.5} aria-hidden />
+              MV
+            </button>
+          )}
           <button
             type="button"
             className={`btn-quiet stage-imm-btn${desktopLyricsOpen ? " is-on" : ""}`}

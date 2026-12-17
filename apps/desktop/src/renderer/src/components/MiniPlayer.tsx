@@ -1,4 +1,15 @@
-import { AlignLeft, Heart, ListMusic, Maximize2, Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import {
+  AlignLeft,
+  Heart,
+  ListMusic,
+  Maximize2,
+  MessageCircle,
+  Music2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 import { SeekBar } from "./SeekBar";
@@ -11,12 +22,15 @@ interface Props {
   favorite: boolean;
   lyricOpen: boolean;
   queueOpen: boolean;
+  commentsOpen: boolean;
+  canComment: boolean;
   onToggle: () => void;
   onPrev: () => void;
   onNext: () => void;
   onSeek: (sec: number) => void;
   onToggleFavorite: () => void;
   onToggleLyric: () => void;
+  onToggleComments: () => void;
   onToggleQueue: () => void;
   onOpenStage: () => void;
 }
@@ -30,12 +44,15 @@ export function MiniPlayer(props: Props) {
     favorite,
     lyricOpen,
     queueOpen,
+    commentsOpen,
+    canComment,
     onToggle,
     onPrev,
     onNext,
     onSeek,
     onToggleFavorite,
     onToggleLyric,
+    onToggleComments,
     onToggleQueue,
     onOpenStage,
   } = props;
@@ -103,6 +120,17 @@ export function MiniPlayer(props: Props) {
         >
           <Heart size={18} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
         </button>
+        {item && canComment && (
+          <button
+            type="button"
+            className={`icon-btn${commentsOpen ? " is-on" : ""}`}
+            onClick={onToggleComments}
+            aria-label="评论"
+            aria-pressed={commentsOpen}
+          >
+            <MessageCircle size={18} strokeWidth={1.5} />
+          </button>
+        )}
         <button
           type="button"
           className={`icon-btn${lyricOpen ? " is-on" : ""}`}

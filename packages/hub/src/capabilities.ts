@@ -23,9 +23,12 @@ export const CAPABILITY_METHODS: Record<Capability, readonly string[]> = {
   album: ["getAlbumInfo"],
   artist: ["getArtistWorks"],
   import: ["importMusicItem", "importMusicSheet", "importPlaylist"],
-  login: ["loginQrCreate", "loginQrPoll", "getAuthStatus", "logout"],
+  login: ["getAuthStatus"],
   account: ["getAccountInfo", "checkIn"],
 };
+
+/** 这些能力只要命中任一方法就算实测到（如导入有单曲/歌单多个入口，各源导出不齐） */
+const ANY_METHOD: Partial<Record<Capability, true>> = { import: true };
 
 export interface CapabilityEntry {
   /** 插件/清单声明 */
@@ -69,7 +72,8 @@ export function declareCapabilities(abilities: unknown[]): Capability[] {
 export function probeCapabilities(exported: Record<string, unknown>): Capability[] {
   const out: Capability[] = [];
   for (const [cap, methods] of Object.entries(CAPABILITY_METHODS) as [Capability, readonly string[]][]) {
-    if (methods.every((m) => typeof exported[m] === "function" || exported[m] === true)) out.push(cap);
+    const hit = (m: string) => typeof exported[m] === "function" || exported[m] === true;
+    if (ANY_METHOD[cap] ? methods.some(hit) : methods.every(hit)) out.push(cap);
   }
   return out;
 }

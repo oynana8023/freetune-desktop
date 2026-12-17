@@ -9,7 +9,8 @@ import {
   type Capability,
 } from "@freetune/hub";
 import { log } from "./logger";
-import type { PluginMeta } from "../shared/types";
+import { getCredential } from "./credentials";
+import type { PluginMeta, PluginSync } from "../shared/types";
 
 const MANIFEST_URL = "https://gitee.com/star_en/freetune-music-sources/raw/master/plugins/manifest.json";
 const BASE_URL = "https://gitee.com/star_en/freetune-music-sources/raw/master/plugins/";
@@ -23,6 +24,7 @@ interface ManifestPkg {
   desc?: string;
   abilities?: string[];
   sha256?: string;
+  accountRoute?: string;
 }
 
 interface Manifest {
@@ -30,6 +32,15 @@ interface Manifest {
   version?: string;
   packages: ManifestPkg[];
 }
+
+type PluginLoader = (
+  platform: string,
+  code: string,
+  credential: string
+) => Promise<{ methods: string[]; searchTypes: string[] }>;
+
+let cache: PluginSync | null = null;
+let inflight: Promise<PluginSync> | null = null;
 
 function pluginsDir(): string {
   const dir = path.join(app.getPath("userData"), "plugins");
@@ -79,18 +90,18 @@ async function ensurePluginFile(pkg: ManifestPkg): Promise<string> {
   return text;
 }
 
-export async function preparePlugins(
-  load: (platform: string, code: string) => Promise<string[]>
-): Promise<PluginMeta[]> {
+async function syncOnce(load: PluginLoader): Promise<PluginSync> {
   const manifest = await loadManifest();
   const metas: PluginMeta[] = [];
   for (const pkg of manifest.packages) {
     try {
       const code = await ensurePluginFile(pkg);
-      const methods = await load(pkg.platform, code);
+      const loaded = await load(pkg.platform, code, getCredential(pkg.platform));
+      const methods = loaded.methods;
       const declared = declareCapabilities(pkg.abilities ?? []) as Capability[];
       const probed = probeCapabilities(Object.fromEntries(methods.map((m) => [m, true])));
       const capabilities = mergeCapabilities(declared, probed);
+      const has = (m: string) => methods.includes(m);
       metas.push({
         platform: pkg.platform,
         name: pkg.name,
@@ -98,12 +109,48 @@ export async function preparePlugins(
         desc: pkg.desc,
         abilities: pkg.abilities,
         capabilities,
+        searchTypes: loaded.searchTypes,
+        supportsQr: has("loginQrCreate") && has("loginQrPoll"),
+        supportsWx: has("loginWxCreate") && has("loginWxPoll") && has("loginByWx"),
+        supportsImages: has("getArtistImages"),
+        accountRoute: pkg.accountRoute,
       });
       log("plugins", `${pkg.platform}@${pkg.version} 就绪，能力 ${capabilities.join(",")}`);
     } catch (e) {
-      log("plugins", `加载 ${pkg.platform} 失败：${(e as Error).message}`);
+      const message = e instanceof Error ? e.message : String(e);
+      metas.push({
+        platform: pkg.platform,
+        name: pkg.name,
+        version: pkg.version,
+        desc: pkg.desc,
+        abilities: pkg.abilities,
+        capabilities: [],
+        searchTypes: [],
+        supportsQr: false,
+        supportsWx: false,
+        supportsImages: false,
+        failed: true,
+        error: message,
+        accountRoute: pkg.accountRoute,
+      });
+      log("plugins", `加载 ${pkg.platform} 失败：${message}`);
     }
   }
-  if (!metas.length) throw new Error("没有可用的音源插件");
-  return metas;
+  if (!metas.some((m) => !m.failed)) throw new Error("没有可用的音源插件");
+  return { metas, manifestVersion: manifest.version ?? "" };
+}
+
+/** 同步订阅清单并加载全部插件；force=true 时重新拉清单、重新校验文件并加载 */
+export function syncPlugins(load: PluginLoader, force = false): Promise<PluginSync> {
+  if (!force && cache) return Promise.resolve(cache);
+  if (inflight) return inflight;
+  inflight = syncOnce(load)
+    .then((res) => {
+      cache = res;
+      return res;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
 }

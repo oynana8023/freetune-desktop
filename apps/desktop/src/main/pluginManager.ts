@@ -15,11 +15,23 @@ interface HostMessage {
   error?: { message?: string; type?: string; code?: string };
 }
 
+interface PluginDef {
+  code: string;
+  credential: string;
+}
+
+export interface LoadedPlugin {
+  methods: string[];
+  searchTypes: string[];
+}
+
 /** 插件宿主：utilityProcess + vm 沙箱，协议为 { id, kind, ... } 请求 / { id, ok, result|error } 响应 */
 export class PluginManager {
   private child: UtilityProcess | null = null;
   private seq = 0;
   private pending = new Map<number, Pending>();
+  private defs = new Map<string, PluginDef>();
+  private reloading: Promise<void> | null = null;
 
   private ensureHost(): UtilityProcess {
     if (this.child) return this.child;
@@ -41,7 +53,7 @@ export class PluginManager {
       }
     });
     child.on("exit", (code) => {
-      log("plugin-host", `退出 code=${code}，下次调用自动重启`);
+      log("plugin-host", `退出 code=${code}，下次调用自动重启并恢复已加载插件`);
       this.child = null;
       for (const [, p] of this.pending) {
         clearTimeout(p.timer);
@@ -67,11 +79,46 @@ export class PluginManager {
     });
   }
 
-  load(platform: string, code: string): Promise<string[]> {
-    return this.rpc<string[]>({ kind: "load", platform, code }, 60000);
+  /** 宿主崩溃重启后把已加载的插件与凭据重新送进去 */
+  private reloadDefs(): Promise<void> {
+    if (!this.reloading) {
+      this.reloading = (async () => {
+        for (const [platform, def] of this.defs) {
+          await this.rpc({ kind: "load", platform, code: def.code, credential: def.credential }, 60000);
+        }
+      })().finally(() => {
+        this.reloading = null;
+      });
+    }
+    return this.reloading;
   }
 
-  call<T>(platform: string, method: string, args: unknown[]): Promise<T> {
+  async load(platform: string, code: string, credential = ""): Promise<LoadedPlugin> {
+    const prev = this.defs.get(platform);
+    this.defs.set(platform, { code, credential });
+    try {
+      return await this.rpc<LoadedPlugin>({ kind: "load", platform, code, credential }, 60000);
+    } catch (e) {
+      if (prev) this.defs.set(platform, prev);
+      else this.defs.delete(platform);
+      throw e;
+    }
+  }
+
+  async setCredential(platform: string, cookie: string): Promise<void> {
+    const def = this.defs.get(platform);
+    if (def) def.credential = cookie;
+    if (this.child) await this.rpc({ kind: "credential", platform, cookie }, 10000);
+  }
+
+  async call<T>(platform: string, method: string, args: unknown[]): Promise<T> {
+    if (!this.child && this.defs.size) {
+      try {
+        await this.reloadDefs();
+      } catch (e) {
+        log("plugin-host", `恢复插件失败：${(e as Error).message}`);
+      }
+    }
     return this.rpc<T>({ kind: "call", platform, method, args });
   }
 }

@@ -7,11 +7,24 @@ interface Props {
   index?: number;
   active?: boolean;
   favorite?: boolean;
+  /** 歌词搜索结果里的命中行 */
+  matchText?: string;
+  /** 提供时行尾显示 MV 徽标 */
+  onOpenMv?: () => void;
   onPlay: () => void;
   onToggleFavorite?: () => void;
 }
 
-export function SongRow({ item, index, active = false, favorite = false, onPlay, onToggleFavorite }: Props) {
+export function SongRow({
+  item,
+  index,
+  active = false,
+  favorite = false,
+  matchText,
+  onOpenMv,
+  onPlay,
+  onToggleFavorite,
+}: Props) {
   return (
     <div
       className={`song-row${active ? " is-active" : ""}`}
@@ -40,7 +53,13 @@ export function SongRow({ item, index, active = false, favorite = false, onPlay,
         <span className="song-title">{item.title}</span>
         <span className="song-artist">{item.artist}</span>
       </span>
-      <span className="song-album">{item.album ?? ""}</span>
+      {matchText ? (
+        <span className="song-match" title={matchText}>
+          {matchText}
+        </span>
+      ) : (
+        <span className="song-album">{item.album ?? ""}</span>
+      )}
       <span className="song-fav">
         {onToggleFavorite && (
           <button
@@ -55,6 +74,22 @@ export function SongRow({ item, index, active = false, favorite = false, onPlay,
             onKeyDown={(e) => e.stopPropagation()}
           >
             <Heart size={15} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
+          </button>
+        )}
+      </span>
+      <span className="song-mv">
+        {onOpenMv && (
+          <button
+            type="button"
+            className="song-mv-btn"
+            aria-label={`播放 ${item.title} 的 MV`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenMv();
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            MV
           </button>
         )}
       </span>

@@ -14,15 +14,22 @@ import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
 import { parseLrc, type LyricLine } from "./lrc";
 import { applySkinVariables, lyricTheme } from "./skin";
+import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
 import { Sidebar, type View } from "./components/Sidebar";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { LyricDrawer } from "./components/LyricDrawer";
 import { QueueDrawer } from "./components/QueueDrawer";
+import { CommentsDrawer } from "./components/CommentsDrawer";
+import { MvTheater } from "./components/MvTheater";
+import { ImportDialog } from "./components/ImportDialog";
+import { LoginDialog } from "./components/LoginDialog";
 import { NowPlaying, type RepeatMode } from "./components/NowPlaying";
 import { Toasts, type ToastItem } from "./components/Toasts";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { DetailPage } from "./pages/DetailPage";
+import { PluginCenterPage } from "./pages/PluginCenterPage";
 import { AppearancePage } from "./pages/AppearancePage";
 import { LocationDialog } from "./weather/LocationDialog";
 
@@ -30,11 +37,15 @@ export default function App() {
   const [view, setView] = useState<View>("discover");
   const [searchSeed, setSearchSeed] = useState("");
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
+  const [manifestVersion, setManifestVersion] = useState("");
   const [pluginsError, setPluginsError] = useState(false);
+  const [refreshingPlugins, setRefreshingPlugins] = useState(false);
   const [, setSettings] = useState<Settings | null>(null);
   const [weather, setWeather] = useState<WeatherNow | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const readyPlugins = useMemo(() => plugins.filter((p) => !p.failed), [plugins]);
 
   const toast = useCallback((text: string) => {
     const id = Date.now() + Math.random();
@@ -236,8 +247,12 @@ export default function App() {
         if (!cancelled) toast(`读取音乐库失败：${errMessage(e)}`);
       }
       try {
-        const list = unwrap(await window.freetune.plugins.bootstrap());
-        if (!cancelled) setPlugins(list);
+        const sync = unwrap(await window.freetune.plugins.bootstrap());
+        if (!cancelled) {
+          setPlugins(sync.metas);
+          setManifestVersion(sync.manifestVersion);
+          if (!sync.metas.some((m) => !m.failed)) setPluginsError(true);
+        }
       } catch (e) {
         if (!cancelled) {
           setPluginsError(true);
@@ -465,6 +480,7 @@ export default function App() {
   // ---- 歌词与抽屉 ----
   const [lyricOpen, setLyricOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState(false);
   const [lyricLoading, setLyricLoading] = useState(false);
   const [lyricError, setLyricError] = useState<string | null>(null);
@@ -473,23 +489,157 @@ export default function App() {
   const toggleLyric = useCallback(() => {
     setLyricOpen((v) => !v);
     setQueueOpen(false);
+    setCommentOpen(false);
   }, []);
 
   const toggleQueue = useCallback(() => {
     setQueueOpen((v) => !v);
     setLyricOpen(false);
+    setCommentOpen(false);
+  }, []);
+
+  const toggleComments = useCallback(() => {
+    setCommentOpen((v) => !v);
+    setLyricOpen(false);
+    setQueueOpen(false);
   }, []);
 
   const openStage = useCallback(() => {
     setLyricOpen(false);
     setQueueOpen(false);
+    setCommentOpen(false);
     setStageOpen(true);
   }, []);
 
   const closeStage = useCallback(() => {
     setStageOpen(false);
     setQueueOpen(false);
+    setCommentOpen(false);
   }, []);
+
+  // ---- P2 全能：详情 / MV / 导入 / 账号 ----
+  const contentRef = useRef<HTMLElement | null>(null);
+  const savedScrollRef = useRef(0);
+  const detailStackRef = useRef<DetailTarget[]>([]);
+  const [detailStack, setDetailStack] = useState<DetailTarget[]>([]);
+  const detail = detailStack.length ? detailStack[detailStack.length - 1] : null;
+  const [mvRequest, setMvRequest] = useState<MvRequest | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [loginPlatform, setLoginPlatform] = useState<string | null>(null);
+  const [authVersion, setAuthVersion] = useState(0);
+
+  const navigate = useCallback((v: View) => {
+    setView(v);
+    detailStackRef.current = [];
+    setDetailStack(detailStackRef.current);
+  }, []);
+
+  // 详情支持嵌套（歌手 → 专辑 → …）：栈空时记下来处滚动位置，最外层返回时恢复
+  const openDetail = useCallback((d: DetailTarget) => {
+    if (detailStackRef.current.length === 0) savedScrollRef.current = contentRef.current?.scrollTop ?? 0;
+    detailStackRef.current = [...detailStackRef.current, d];
+    setDetailStack(detailStackRef.current);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, []);
+
+  const closeDetail = useCallback(() => {
+    const prev = detailStackRef.current;
+    if (prev.length <= 1) {
+      detailStackRef.current = [];
+      setDetailStack(detailStackRef.current);
+      const top = savedScrollRef.current;
+      window.requestAnimationFrame(() => {
+        if (contentRef.current) contentRef.current.scrollTop = top;
+      });
+      return;
+    }
+    detailStackRef.current = prev.slice(0, -1);
+    setDetailStack(detailStackRef.current);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, []);
+
+  const handleRefreshPlugins = useCallback(async () => {
+    setRefreshingPlugins(true);
+    const sig = (list: PluginMeta[]) => list.map((p) => `${p.platform}@${p.version}${p.failed ? "!" : ""}`).join(",");
+    const prevSig = sig(plugins);
+    try {
+      const sync = unwrap(await window.freetune.plugins.refresh());
+      setPlugins(sync.metas);
+      setManifestVersion(sync.manifestVersion);
+      setPluginsError(!sync.metas.some((m) => !m.failed));
+      toast(
+        sig(sync.metas) !== prevSig
+          ? `音源已更新（清单 v${sync.manifestVersion}）`
+          : `已是最新（清单 v${sync.manifestVersion}）`
+      );
+    } catch (e) {
+      toast(`检查更新失败：${errMessage(e)}`);
+    } finally {
+      setRefreshingPlugins(false);
+    }
+  }, [plugins, toast]);
+
+  const openLogin = useCallback((platform: string) => setLoginPlatform(platform), []);
+  const closeLogin = useCallback(() => setLoginPlatform(null), []);
+  const handleLoginSuccess = useCallback(
+    (text?: string) => {
+      setLoginPlatform(null);
+      setAuthVersion((v) => v + 1);
+      toast(text || "已登录");
+    },
+    [toast]
+  );
+
+  const handleLogout = useCallback(
+    async (platform: string) => {
+      try {
+        unwrap(await window.freetune.plugins.logout(platform));
+        setAuthVersion((v) => v + 1);
+        toast("已退出登录");
+      } catch (e) {
+        toast(`退出登录失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
+
+  // 进入 MV 剧场先暂停当前歌曲并记位；关闭后续播
+  const mvResumeRef = useRef<{ wasPlaying: boolean; at: number } | null>(null);
+  const openMv = useCallback((req: MvRequest) => {
+    const audio = audioRef.current;
+    mvResumeRef.current = audio && audio.src ? { wasPlaying: !audio.paused, at: audio.currentTime } : null;
+    if (audio && !audio.paused) audio.pause();
+    setCommentOpen(false);
+    setMvRequest(req);
+  }, []);
+  const closeMv = useCallback(() => {
+    setMvRequest(null);
+    const saved = mvResumeRef.current;
+    mvResumeRef.current = null;
+    const audio = audioRef.current;
+    if (saved?.wasPlaying && audio && audio.src) {
+      try {
+        audio.currentTime = saved.at;
+      } catch {
+        // 个别流不支持精确跳转，忽略
+      }
+      void audio.play().catch(() => undefined);
+    }
+  }, []);
+
+  const enqueue = useCallback(
+    (items: MusicItem[]) => {
+      if (!items.length) return;
+      if (indexRef.current < 0 || !audioRef.current?.src) {
+        void playAt(items, 0);
+        toast(`开始播放 · ${items.length} 首`);
+        return;
+      }
+      setQueue([...queueRef.current, ...items]);
+      toast(`已加入队列 · ${items.length} 首`);
+    },
+    [playAt, toast]
+  );
 
   useEffect(() => {
     if (!currentItem) {
@@ -535,6 +685,18 @@ export default function App() {
   }, [plugins, currentItem]);
 
   const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
+  const canComment = Boolean(currentItem && pluginHas(plugins, currentItem.platform, "comment"));
+  const canMv = Boolean(currentItem && pluginHas(plugins, currentItem.platform, "mv"));
+  const loginPlugin = loginPlatform ? plugins.find((p) => p.platform === loginPlatform) ?? null : null;
+  const mvSourceName = mvRequest ? plugins.find((p) => p.platform === mvRequest.platform)?.name ?? mvRequest.platform : "";
+
+  const playFromList = (item: MusicItem, list: MusicItem[]) => {
+    const idx = list.indexOf(item);
+    void playAt(list, idx >= 0 ? idx : 0);
+  };
+  const playList = (list: MusicItem[]) => {
+    if (list.length) void playAt(list, 0);
+  };
 
   return (
     <div
@@ -555,18 +717,22 @@ export default function App() {
         />
       )}
       <div className="workspace">
-        <Sidebar view={view} pluginCount={plugins.length} onNavigate={setView} />
-        <main className="content">
+        <Sidebar view={view} pluginCount={readyPlugins.length} onNavigate={navigate} />
+        <main className="content" ref={contentRef}>
+          <div className="content-view" hidden={Boolean(detail)}>
           {view === "discover" ? (
             <DiscoverPage
               weather={weather}
-              pluginCount={plugins.length}
+              plugins={plugins}
+              pluginCount={readyPlugins.length}
               pluginsError={pluginsError}
               onPickCity={pickCity}
               onStartSearch={(q) => {
                 setSearchSeed(q);
                 setView("search");
               }}
+              onOpenImport={() => setImportOpen(true)}
+              onOpenDetail={openDetail}
             />
           ) : view === "search" ? (
             <SearchPage
@@ -574,11 +740,11 @@ export default function App() {
               initialQuery={searchSeed}
               activeItemId={currentItem?.id}
               favoriteKeys={favoriteKeys}
-              onPlay={(item, list) => {
-                const idx = list.indexOf(item);
-                void playAt(list, idx >= 0 ? idx : 0);
-              }}
+              onPlay={playFromList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
+              onOpenDetail={openDetail}
+              onOpenMv={openMv}
+              onNeedLogin={openLogin}
             />
           ) : view === "library" ? (
             <LibraryPage
@@ -586,12 +752,22 @@ export default function App() {
               history={history}
               activeItemId={currentItem?.id}
               favoriteKeys={favoriteKeys}
-              onPlay={(item, list) => {
-                const idx = list.indexOf(item);
-                void playAt(list, idx >= 0 ? idx : 0);
-              }}
+              onPlay={playFromList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
+              onOpenMv={(item) => {
+                if (pluginHas(plugins, item.platform, "mv")) openMv({ platform: item.platform, item });
+              }}
               onClearHistory={() => void clearHistory()}
+            />
+          ) : view === "plugins" ? (
+            <PluginCenterPage
+              plugins={plugins}
+              manifestVersion={manifestVersion}
+              refreshing={refreshingPlugins}
+              authVersion={authVersion}
+              onRefresh={() => void handleRefreshPlugins()}
+              onOpenLogin={openLogin}
+              onLogout={(p) => void handleLogout(p)}
             />
           ) : (
             <AppearancePage
@@ -605,6 +781,22 @@ export default function App() {
               onRemove={(id) => void handleRemoveSkin(id)}
             />
           )}
+          </div>
+          {detail && (
+            <DetailPage
+              target={detail}
+              plugins={plugins}
+              activeItemId={currentItem?.id}
+              favoriteKeys={favoriteKeys}
+              authVersion={authVersion}
+              onBack={closeDetail}
+              onPlay={playFromList}
+              onToggleFavorite={(item) => void toggleFavorite(item)}
+              onOpenDetail={openDetail}
+              onOpenMv={openMv}
+              onNeedLogin={openLogin}
+            />
+          )}
         </main>
       </div>
 
@@ -616,12 +808,15 @@ export default function App() {
         favorite={currentFavorite}
         lyricOpen={lyricOpen}
         queueOpen={queueOpen}
+        commentsOpen={commentOpen}
+        canComment={canComment}
         onToggle={togglePlay}
         onPrev={() => step(-1)}
         onNext={() => step(1)}
         onSeek={seek}
         onToggleFavorite={() => currentItem && void toggleFavorite(currentItem)}
         onToggleLyric={toggleLyric}
+        onToggleComments={toggleComments}
         onToggleQueue={toggleQueue}
         onOpenStage={openStage}
       />
@@ -646,6 +841,16 @@ export default function App() {
         onJump={(i) => void playAt(queue, i)}
       />
 
+      <CommentsDrawer
+        open={commentOpen}
+        elevated={stageOpen}
+        item={currentItem}
+        platformName={currentSourceName}
+        authVersion={authVersion}
+        onClose={() => setCommentOpen(false)}
+        onNeedLogin={openLogin}
+      />
+
       {stageOpen && (
         <NowPlaying
           item={currentItem}
@@ -661,7 +866,10 @@ export default function App() {
           lyricError={lyricError}
           lyricLines={lyricLines}
           queueOpen={queueOpen}
+          commentsOpen={commentOpen}
+          canComment={canComment}
           desktopLyricsOpen={lyricWinOpen}
+          onOpenMv={canMv && currentItem ? () => openMv({ platform: currentItem.platform, item: currentItem }) : undefined}
           onClose={closeStage}
           onToggle={togglePlay}
           onPrev={() => step(-1)}
@@ -672,9 +880,32 @@ export default function App() {
           onCycleRepeat={cycleRepeat}
           onToggleFavorite={() => currentItem && void toggleFavorite(currentItem)}
           onToggleQueue={toggleQueue}
+          onToggleComments={toggleComments}
           onToggleDesktopLyrics={() => void toggleDesktopLyrics()}
         />
       )}
+
+      {mvRequest && (
+        <MvTheater
+          request={mvRequest}
+          sourceName={mvSourceName}
+          volume={volume}
+          authVersion={authVersion}
+          onClose={closeMv}
+          onNeedLogin={openLogin}
+        />
+      )}
+
+      {importOpen && (
+        <ImportDialog
+          plugins={plugins}
+          onClose={() => setImportOpen(false)}
+          onPlayList={playList}
+          onEnqueue={enqueue}
+        />
+      )}
+
+      {loginPlugin && <LoginDialog plugin={loginPlugin} onClose={closeLogin} onSuccess={handleLoginSuccess} />}
 
       {consentOpen && <LocationDialog onAllow={() => void allowLocation()} onDeny={() => void denyLocation()} />}
 

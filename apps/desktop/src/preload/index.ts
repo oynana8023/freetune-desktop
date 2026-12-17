@@ -23,6 +23,39 @@ const api = {
     mediaSource: (platform: string, item: unknown, quality = "high") =>
       ipcRenderer.invoke("ft:plugins:media-source", platform, item, quality),
     lyric: (platform: string, item: unknown) => ipcRenderer.invoke("ft:plugins:lyric", platform, item),
+    refresh: () => ipcRenderer.invoke("ft:plugins:refresh"),
+    comments: (platform: string, item: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:comments", platform, item, page),
+    mvs: (platform: string, item: unknown, page = 1) => ipcRenderer.invoke("ft:plugins:mvs", platform, item, page),
+    videoUrl: (platform: string, video: unknown, quality = "high") =>
+      ipcRenderer.invoke("ft:plugins:video-url", platform, video, quality),
+    topLists: (platform: string) => ipcRenderer.invoke("ft:plugins:top-lists", platform),
+    topListDetail: (platform: string, list: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:top-list-detail", platform, list, page),
+    playlistInfo: (platform: string, playlist: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:playlist-info", platform, playlist, page),
+    albumInfo: (platform: string, album: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:album-info", platform, album, page),
+    artistWorks: (platform: string, artist: unknown, page = 1, type = "music") =>
+      ipcRenderer.invoke("ft:plugins:artist-works", platform, artist, page, type),
+    artistImages: (platform: string, artist: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:artist-images", platform, artist, page),
+    recommendTags: (platform: string) => ipcRenderer.invoke("ft:plugins:recommend-tags", platform),
+    recommendPlaylists: (platform: string, tag: unknown, page = 1) =>
+      ipcRenderer.invoke("ft:plugins:recommend-playlists", platform, tag, page),
+    importItem: (platform: string, url: string) => ipcRenderer.invoke("ft:plugins:import-item", platform, url),
+    importPlaylist: (platform: string, url: string) => ipcRenderer.invoke("ft:plugins:import-playlist", platform, url),
+    authStatus: (platform: string) => ipcRenderer.invoke("ft:plugins:auth-status", platform),
+    loginQrCreate: (platform: string) => ipcRenderer.invoke("ft:plugins:login-qr-create", platform),
+    loginQrPoll: (platform: string, key: string) => ipcRenderer.invoke("ft:plugins:login-qr-poll", platform, key),
+    loginWxCreate: (platform: string) => ipcRenderer.invoke("ft:plugins:login-wx-create", platform),
+    loginWxPoll: (platform: string, uuid: string) => ipcRenderer.invoke("ft:plugins:login-wx-poll", platform, uuid),
+    loginWxFinish: (platform: string, code: string) => ipcRenderer.invoke("ft:plugins:login-wx-finish", platform, code),
+    setCredential: (platform: string, cookie: string) =>
+      ipcRenderer.invoke("ft:plugins:set-credential", platform, cookie),
+    logout: (platform: string) => ipcRenderer.invoke("ft:plugins:logout", platform),
+    accountInfo: (platform: string) => ipcRenderer.invoke("ft:plugins:account-info", platform),
+    checkIn: (platform: string, force = false) => ipcRenderer.invoke("ft:plugins:check-in", platform, force),
   },
   library: {
     get: () => ipcRenderer.invoke("ft:library:get"),

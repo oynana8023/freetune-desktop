@@ -63,6 +63,131 @@ export interface PluginMeta {
   desc?: string;
   abilities?: string[];
   capabilities: CapabilityId[];
+  /** 插件声明的可搜索类型：music / album / artist / sheet / mv / lyric */
+  searchTypes: string[];
+  /** 是否支持扫码登录 / 微信扫码登录 / 歌手写真 */
+  supportsQr: boolean;
+  supportsWx: boolean;
+  supportsImages: boolean;
+  accountRoute?: string;
+  /** 加载失败时的原因（此时 capabilities 为空） */
+  failed?: boolean;
+  error?: string;
+}
+
+export interface PluginSync {
+  metas: PluginMeta[];
+  manifestVersion: string;
+}
+
+/* ---------- P2 全能：评论 / MV / 榜单 / 详情 / 导入 / 账号 ---------- */
+
+export interface MusicComment {
+  id: string;
+  nickName: string;
+  avatar?: string;
+  comment: string;
+  like?: number;
+  createdAt?: number;
+  location?: string;
+  replies?: MusicComment[];
+  [key: string]: unknown;
+}
+
+export interface CommentPage {
+  isEnd?: boolean;
+  data?: MusicComment[];
+}
+
+export interface MvItem {
+  id: string;
+  platform?: string;
+  title: string;
+  artist?: string;
+  artwork?: string;
+  coverImg?: string;
+  duration?: number;
+  rawId?: string;
+  [key: string]: unknown;
+}
+
+export interface VideoSource {
+  url: string;
+  headers?: Record<string, string>;
+  quality?: string;
+}
+
+export interface TopListGroup {
+  title: string;
+  data: MusicItem[];
+}
+
+/** 各源 getPlaylistInfo / getAlbumInfo / getTopListDetail / getArtistWorks 的宽松返回 */
+export interface ListPage {
+  isEnd?: boolean;
+  data?: MusicItem[];
+  musicList?: MusicItem[];
+  playlistItem?: Record<string, unknown>;
+  albumItem?: Record<string, unknown>;
+}
+
+export interface RecommendTag {
+  id: string;
+  title: string;
+  rawId?: string;
+  [key: string]: unknown;
+}
+
+export interface RecommendTags {
+  pinned?: RecommendTag;
+  data?: { title: string; data: RecommendTag[] }[];
+}
+
+export interface AuthStatus {
+  loggedIn: boolean;
+  userName?: string;
+  nickname?: string;
+  avatar?: string;
+  [key: string]: unknown;
+}
+
+export interface AccountInfo {
+  userid?: string | number;
+  nickname?: string;
+  avatar?: string;
+  vipType?: number;
+  vipEndTime?: number;
+  [key: string]: unknown;
+}
+
+export interface CheckInResult {
+  date?: string;
+  ok?: boolean;
+  message?: string;
+  at?: number;
+  [key: string]: unknown;
+}
+
+export interface QrLoginCreate {
+  key?: string;
+  qrUrl?: string;
+  qrImage?: string;
+}
+
+export interface QrLoginPoll {
+  status?: "waiting" | "scanned" | "success" | "expired" | "failed" | string;
+  credential?: string;
+  message?: string;
+}
+
+export interface WxLoginCreate {
+  uuid?: string;
+  content?: string;
+}
+
+export interface WxLoginPoll {
+  code?: number;
+  wxCode?: string;
 }
 
 export interface RpcError {
