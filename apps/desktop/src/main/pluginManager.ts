@@ -111,6 +111,13 @@ export class PluginManager {
     if (this.child) await this.rpc({ kind: "credential", platform, cookie }, 10000);
   }
 
+  async unload(platform: string): Promise<void> {
+    this.defs.delete(platform);
+    if (this.child) {
+      await this.rpc({ kind: "unload", platform }, 10000).catch(() => undefined);
+    }
+  }
+
   async call<T>(platform: string, method: string, args: unknown[]): Promise<T> {
     if (!this.child && this.defs.size) {
       try {

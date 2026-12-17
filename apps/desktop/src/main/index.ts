@@ -6,7 +6,14 @@ import { initLogger, log } from "./logger";
 import { getSettings, patchSettings } from "./settings";
 import { fetchWeather, geocodeCity, resolveLocationByIp } from "./weather";
 import { PluginManager } from "./pluginManager";
-import { syncPlugins } from "./plugins";
+import {
+  checkPluginUpdates,
+  installSubscription,
+  parseSubscription,
+  setPluginEnabled,
+  syncPlugins,
+  uninstallPlugin,
+} from "./plugins";
 import { clearCredential, setCredential } from "./credentials";
 import {
   addHistory,
@@ -35,7 +42,11 @@ import {
   importSkinInteractive,
   listSkins,
   removeSkin,
+  resetSkin,
+  setSkinBackground,
+  updateSkin,
 } from "./skins";
+import { importFontFile, importFontInteractive, listFonts, readFontData, removeFont } from "./fonts";
 import {
   closeLyricWindow,
   configureLyricWindow,
@@ -59,6 +70,7 @@ import type {
   RpcResult,
   Settings,
   StatsRange,
+  SkinEditPatch,
 } from "../shared/types";
 
 let mainWindow: BrowserWindow | null = null;
@@ -102,8 +114,8 @@ function bootstrapPlugins(): Promise<PluginSync> {
   return pluginsReady;
 }
 
-function refreshPlugins(): Promise<PluginSync> {
-  pluginsReady = syncPlugins(pluginLoader, true)
+function reloadPlugins(): Promise<PluginSync> {
+  pluginsReady = syncPlugins(pluginLoader, false)
     .then((s) => {
       lastPluginSync = s;
       return s;
@@ -113,6 +125,19 @@ function refreshPlugins(): Promise<PluginSync> {
       throw e;
     });
   return pluginsReady;
+}
+
+function refreshPlugins() {
+  return checkPluginUpdates(pluginLoader)
+    .then((res) => {
+      pluginsReady = Promise.resolve(res.sync);
+      lastPluginSync = res.sync;
+      return res;
+    })
+    .catch((e) => {
+      pluginsReady = null;
+      throw e;
+    });
 }
 
 function createWindow(): void {
@@ -191,6 +216,24 @@ function registerIpc(): void {
     pluginManager.call(platform, "getLyric", [item])
   );
   safeHandle("ft:plugins:refresh", () => refreshPlugins());
+  safeHandle("ft:plugins:parse-subscription", (url: string) => parseSubscription(url));
+  safeHandle("ft:plugins:install-subscription", async (url: string, platforms: string[]) => {
+    const sync = await installSubscription(pluginLoader, url, platforms);
+    pluginsReady = Promise.resolve(sync);
+    lastPluginSync = sync;
+    return sync;
+  });
+  safeHandle("ft:plugins:set-enabled", async (platform: string, enabled: boolean) => {
+    setPluginEnabled(platform, enabled);
+    if (!enabled) await pluginManager.unload(platform).catch(() => undefined);
+    return reloadPlugins();
+  });
+  safeHandle("ft:plugins:uninstall", async (platform: string) => {
+    await pluginManager.unload(platform).catch(() => undefined);
+    clearCredential(platform);
+    uninstallPlugin(platform);
+    return reloadPlugins();
+  });
   safeHandle("ft:plugins:comments", (platform: string, item: unknown, page = 1) =>
     pluginManager.call(platform, "getMusicComments", [item, page])
   );
@@ -309,6 +352,25 @@ function registerIpc(): void {
     broadcastSkin(res.skin);
     return res;
   });
+  safeHandle("ft:skin:update", (id: string, patch: SkinEditPatch) => {
+    const res = updateSkin(id, patch);
+    broadcastSkin(res.skin);
+    return res;
+  });
+  safeHandle("ft:skin:set-background", async (filePath?: string) => {
+    const res = await setSkinBackground(filePath);
+    if (res) broadcastSkin(res.skin);
+    return res;
+  });
+  safeHandle("ft:skin:reset", (id: string) => {
+    const res = resetSkin(id);
+    broadcastSkin(res.skin);
+    return res;
+  });
+  safeHandle("ft:fonts:list", () => listFonts());
+  safeHandle("ft:fonts:import", async (filePath?: string) => (filePath ? importFontFile(filePath) : await importFontInteractive()));
+  safeHandle("ft:fonts:remove", (file: string) => removeFont(file));
+  safeHandle("ft:fonts:data", (file: string) => readFontData(file));
   safeHandle("ft:lyrics-window:open", () => openLyricWindow());
   safeHandle("ft:lyrics-window:close", () => closeLyricWindow());
   safeHandle("ft:lyrics-window:toggle", () => toggleLyricWindow());

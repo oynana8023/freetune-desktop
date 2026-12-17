@@ -2,14 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { decideAfterError, type HubErrorCode } from "@freetune/hub";
 import type {
   City,
+  AppearancePrefs,
   CloseAction,
   DesktopLyricsState,
+  FontInfo,
+  InstalledPlugin,
+  PluginSync,
   LibraryData,
   MusicItem,
   Playlist,
   PluginMeta,
   ResolvedSkin,
   Settings,
+  SkinEditPatch,
   SkinSummary,
   WeatherNow,
 } from "../../shared/types";
@@ -17,7 +22,7 @@ import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
 import { normalizeLyric, parseCredits, type LyricCredit, type LyricLine } from "./lrc";
 import { cacheAudioUrl } from "./media";
-import { applySkinVariables, lyricTheme } from "./skin";
+import { applyAppearancePrefs, applyCustomFonts, applySkinVariables, lyricTheme } from "./skin";
 import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
 import {
   capKey,
@@ -56,10 +61,14 @@ export default function App() {
   const [view, setView] = useState<View>("discover");
 
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
+  const [installedPlugins, setInstalledPlugins] = useState<InstalledPlugin[]>([]);
   const [manifestVersion, setManifestVersion] = useState("");
   const [pluginsError, setPluginsError] = useState(false);
   const [refreshingPlugins, setRefreshingPlugins] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [fonts, setFonts] = useState<FontInfo[]>([]);
+  const [fontHint, setFontHint] = useState<string | null>(null);
+  const [systemReduce, setSystemReduce] = useState(false);
   const [weather, setWeather] = useState<WeatherNow | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -197,6 +206,147 @@ export default function App() {
     },
     [applySkinState, toast]
   );
+
+  const handleUpdateSkin = useCallback(
+    async (id: string, patch: SkinEditPatch): Promise<boolean> => {
+      try {
+        const r = unwrap(await window.freetune.skin.update(id, patch));
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+        return true;
+      } catch (e) {
+        toast(errMessage(e));
+        return false;
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  const handleSetBackground = useCallback(
+    async (filePath?: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.setBackground(filePath));
+        if (!r) return;
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+      } catch (e) {
+        toast(`设置背景失败：${errMessage(e)}`);
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  const handleResetSkin = useCallback(
+    async (id: string) => {
+      try {
+        const r = unwrap(await window.freetune.skin.reset(id));
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+        toast("已重置为默认外观");
+      } catch (e) {
+        toast(`重置失败：${errMessage(e)}`);
+      }
+    },
+    [applySkinState, toast]
+  );
+
+  const handleAppearance = useCallback(
+    async (patch: Partial<AppearancePrefs>) => {
+      if (!settings) return;
+      try {
+        const next = unwrap(await window.freetune.settings.set({ appearance: { ...settings.appearance, ...patch } }));
+        setSettings(next);
+      } catch (e) {
+        toast(`保存外观失败：${errMessage(e)}`);
+      }
+    },
+    [settings, toast]
+  );
+
+  const handleImportFont = useCallback(
+    async (filePath?: string) => {
+      try {
+        const r = unwrap(await window.freetune.fonts.import(filePath));
+        if (!r) return;
+        setFonts(r.fonts);
+        toast(`已导入字体「${r.added.label}」`);
+      } catch (e) {
+        toast(`导入字体失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
+
+  const handleRemoveFont = useCallback(
+    async (file: string) => {
+      try {
+        const list = unwrap(await window.freetune.fonts.remove(file));
+        setFonts(list);
+        const app = settings?.appearance;
+        if (app && (app.uiFont === file || app.lyricFont === file)) {
+          const nextApp: AppearancePrefs = {
+            ...app,
+            uiFont: app.uiFont === file ? null : app.uiFont,
+            lyricFont: app.lyricFont === file ? null : app.lyricFont,
+          };
+          const next = unwrap(await window.freetune.settings.set({ appearance: nextApp }));
+          setSettings(next);
+        }
+        toast("已移除字体");
+      } catch (e) {
+        toast(`移除字体失败：${errMessage(e)}`);
+      }
+    },
+    [settings?.appearance, toast]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = unwrap(await window.freetune.fonts.list());
+        if (!cancelled) setFonts(list);
+      } catch {
+        // 字体列表读取失败不阻塞界面
+      }
+    })();
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setSystemReduce(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => {
+      cancelled = true;
+      mq.removeEventListener("change", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    const prefs = settings?.appearance;
+    if (!prefs) return;
+    applyAppearancePrefs(prefs, systemReduce);
+  }, [settings?.appearance, systemReduce]);
+
+  const uiFontPref = settings?.appearance.uiFont ?? null;
+  const lyricFontPref = settings?.appearance.lyricFont ?? null;
+  useEffect(() => {
+    if (!settings) return;
+    let cancelled = false;
+    setFontHint(null);
+    void applyCustomFonts(
+      { uiFont: uiFontPref, lyricFont: lyricFontPref },
+      async (file) => unwrap(await window.freetune.fonts.data(file)),
+      (kind, file) => {
+        if (cancelled) return;
+        setFontHint(`字体文件「${file}」无法加载，${kind === "ui" ? "界面" : "歌词"}已回退默认字体`);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [settings, uiFontPref, lyricFontPref]);
 
   useEffect(() => {
     let cancelled = false;
@@ -442,8 +592,9 @@ export default function App() {
         const sync = unwrap(await window.freetune.plugins.bootstrap());
         if (!cancelled) {
           setPlugins(sync.metas);
+          setInstalledPlugins(sync.installed ?? []);
           setManifestVersion(sync.manifestVersion);
-          if (!sync.metas.some((m) => !m.failed)) setPluginsError(true);
+          setPluginsError(sync.metas.length > 0 && !sync.metas.some((m) => !m.failed));
         }
       } catch (e) {
         if (!cancelled) {
@@ -1031,26 +1182,29 @@ export default function App() {
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, []);
 
+  const applyPluginSync = useCallback((sync: PluginSync) => {
+    setPlugins(sync.metas);
+    setInstalledPlugins(sync.installed ?? []);
+    setManifestVersion(sync.manifestVersion);
+    setPluginsError(sync.metas.length > 0 && !sync.metas.some((m) => !m.failed));
+  }, []);
+
   const handleRefreshPlugins = useCallback(async () => {
     setRefreshingPlugins(true);
-    const sig = (list: PluginMeta[]) => list.map((p) => `${p.platform}@${p.version}${p.failed ? "!" : ""}`).join(",");
-    const prevSig = sig(plugins);
     try {
-      const sync = unwrap(await window.freetune.plugins.refresh());
-      setPlugins(sync.metas);
-      setManifestVersion(sync.manifestVersion);
-      setPluginsError(!sync.metas.some((m) => !m.failed));
-      toast(
-        sig(sync.metas) !== prevSig
-          ? `音源已更新（清单 v${sync.manifestVersion}）`
-          : `已是最新（清单 v${sync.manifestVersion}）`
-      );
+      const res = unwrap(await window.freetune.plugins.refresh());
+      applyPluginSync(res.sync);
+      if (res.updates.length > 0) {
+        toast(`已更新 ${res.updates.map((u) => `${u.name} v${u.to}`).join("、")}`);
+      } else {
+        toast(installedPlugins.length > 0 ? "已是最新" : "还没有安装音源");
+      }
     } catch (e) {
       toast(`检查更新失败：${errMessage(e)}`);
     } finally {
       setRefreshingPlugins(false);
     }
-  }, [plugins, toast]);
+  }, [applyPluginSync, installedPlugins.length, toast]);
 
   const openLogin = useCallback((platform: string) => setLoginPlatform(platform), []);
   const closeLogin = useCallback(() => setLoginPlatform(null), []);
@@ -1368,7 +1522,11 @@ export default function App() {
       data-cover-shape={skin?.player.coverShape ?? "card"}
       data-vinyl-spin={skin?.player.vinylSpin ? "on" : "off"}
       data-progress-style={skin?.player.progressStyle ?? "line"}
-      data-lyrics-align={skin?.lyrics.align ?? "center"}
+      data-lyrics-align={
+        settings?.appearance.lyricAlign === "follow" || !settings?.appearance.lyricAlign
+          ? skin?.lyrics.align ?? "center"
+          : settings.appearance.lyricAlign
+      }
       data-lyrics-highlight={skin?.lyrics.highlight ?? "karaoke"}
       data-motion={skin?.ambient.motion ?? "none"}
     >
@@ -1376,7 +1534,12 @@ export default function App() {
         <div
           className="skin-wallpaper"
           aria-hidden
-          style={{ backgroundImage: `url("${skin.background.image}")`, opacity: skin.background.visibility }}
+          style={{
+            backgroundImage: `url("${skin.background.image}")`,
+            opacity: skin.background.visibility,
+            filter: skin.background.blur ? `blur(${skin.background.blur}px)` : undefined,
+            transform: skin.background.blur ? `scale(${1 + skin.background.blur * 0.004})` : undefined,
+          }}
         />
       )}
       <div className="workspace">
@@ -1441,10 +1604,12 @@ export default function App() {
           ) : view === "plugins" ? (
             <PluginCenterPage
               plugins={plugins}
+              installed={installedPlugins}
               manifestVersion={manifestVersion}
               refreshing={refreshingPlugins}
               authVersion={authVersion}
               onRefresh={() => void handleRefreshPlugins()}
+              onSync={applyPluginSync}
               onOpenLogin={openLogin}
               onLogout={(p) => void handleLogout(p)}
             />
@@ -1469,12 +1634,31 @@ export default function App() {
               autoTheme={settings?.autoTheme ?? false}
               daySkinId={settings?.daySkinId ?? "morning-fog"}
               nightSkinId={settings?.nightSkinId ?? "ink-night"}
+              appearance={
+                settings?.appearance ?? {
+                  uiFont: null,
+                  lyricFont: null,
+                  uiScale: 1,
+                  lyricSize: 28,
+                  motion: "system",
+                  lyricAlign: "follow",
+                }
+              }
+              fonts={fonts}
+              fontHint={fontHint}
               onApply={(id) => void handleApplySkin(id)}
               onImport={() => void handleImportSkin()}
               onImportPath={(p) => void handleImportSkin(p)}
               onExport={(id) => void handleExportSkin(id)}
               onRemove={(id) => void handleRemoveSkin(id)}
               onAutoTheme={(patch) => void handleAutoTheme(patch)}
+              onUpdateSkin={handleUpdateSkin}
+              onSetBackground={() => void handleSetBackground()}
+              onSetBackgroundPath={(p) => void handleSetBackground(p)}
+              onResetSkin={(id) => void handleResetSkin(id)}
+              onAppearance={(patch) => void handleAppearance(patch)}
+              onImportFont={(p) => void handleImportFont(p)}
+              onRemoveFont={(file) => void handleRemoveFont(file)}
             />
           )}
           </div>

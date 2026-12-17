@@ -2,7 +2,7 @@ import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_DAY_SKIN, DEFAULT_NIGHT_SKIN } from "../shared/defaults";
-import type { DesktopLyricsPrefs, Settings } from "../shared/types";
+import type { AppearancePrefs, DesktopLyricsPrefs, Settings } from "../shared/types";
 
 export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
   open: false,
@@ -11,6 +11,34 @@ export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
   opacity: 0.85,
   bounds: null,
 };
+
+export const DEFAULT_APPEARANCE: AppearancePrefs = {
+  uiFont: null,
+  lyricFont: null,
+  uiScale: 1,
+  lyricSize: 28,
+  motion: "system",
+  lyricAlign: "follow",
+};
+
+const FONT_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
+
+function normalizeAppearance(raw: Partial<AppearancePrefs> | null | undefined): AppearancePrefs {
+  const base = raw ?? {};
+  const clamp = (v: unknown, min: number, max: number, dflt: number): number => {
+    const n = typeof v === "number" && Number.isFinite(v) ? v : dflt;
+    return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
+  };
+  const font = (v: unknown): string | null => (typeof v === "string" && FONT_FILE_RE.test(v) ? v : null);
+  return {
+    uiFont: font(base.uiFont),
+    lyricFont: font(base.lyricFont),
+    uiScale: clamp(base.uiScale, 0.9, 1.25, 1),
+    lyricSize: Math.round(clamp(base.lyricSize, 24, 44, 28)),
+    motion: base.motion === "reduce" || base.motion === "off" ? base.motion : "system",
+    lyricAlign: base.lyricAlign === "center" || base.lyricAlign === "left" ? base.lyricAlign : "follow",
+  };
+}
 
 const DEFAULTS: Settings = {
   locationConsent: null,
@@ -21,6 +49,7 @@ const DEFAULTS: Settings = {
   daySkinId: DEFAULT_DAY_SKIN,
   nightSkinId: DEFAULT_NIGHT_SKIN,
   closeAction: "ask",
+  appearance: DEFAULT_APPEARANCE,
 };
 let cached: Settings | null = null;
 
@@ -34,6 +63,7 @@ function normalize(raw: Partial<Settings> | null | undefined): Settings {
     ...DEFAULTS,
     ...base,
     desktopLyrics: { ...DEFAULT_DESKTOP_LYRICS, ...(base.desktopLyrics ?? {}) },
+    appearance: normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(base.appearance ?? {}) }),
   };
   if (typeof merged.autoTheme !== "boolean") merged.autoTheme = DEFAULTS.autoTheme;
   if (!merged.daySkinId) merged.daySkinId = DEFAULTS.daySkinId;
@@ -61,6 +91,7 @@ export function patchSettings(patch: Partial<Settings>): Settings {
     ...cur,
     ...patch,
     desktopLyrics: { ...cur.desktopLyrics, ...(patch.desktopLyrics ?? {}) },
+    appearance: { ...cur.appearance, ...(patch.appearance ?? {}) },
   });
   cached = next;
   const file = settingsFile();

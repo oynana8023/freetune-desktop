@@ -1,4 +1,4 @@
-import type { ResolvedSkin, SkinTokens } from "../../shared/types";
+import type { AppearancePrefs, FontInfo, ResolvedSkin, SkinTokens } from "../../shared/types";
 
 const TOKEN_VARS: [keyof SkinTokens, string][] = [
   ["accent", "--accent"],
@@ -23,6 +23,84 @@ export function applySkinVariables(skin: ResolvedSkin): void {
   for (const [key, cssVar] of TOKEN_VARS) root.setProperty(cssVar, skin.tokens[key]);
   root.setProperty("--lyrics-scale", String(skin.lyrics.fontScale));
   document.documentElement.dataset.skin = skin.id;
+}
+
+/** 外观 DIY：界面字号缩放 / 歌词字号 / 动效减弱（system 跟随系统偏好） */
+export function applyAppearancePrefs(prefs: AppearancePrefs, systemReduce: boolean): void {
+  const root = document.documentElement.style;
+  root.setProperty("--ui-scale", String(prefs.uiScale));
+  root.setProperty("--lyric-size", `${prefs.lyricSize}px`);
+  const reduce = prefs.motion === "reduce" || (prefs.motion === "system" && systemReduce);
+  document.documentElement.dataset.reduceMotion = reduce ? "true" : "false";
+}
+
+function ensureFontStyle(): HTMLStyleElement {
+  let el = document.getElementById("ft-custom-fonts") as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "ft-custom-fonts";
+    document.head.appendChild(el);
+  }
+  return el;
+}
+
+function safeFamilyLabel(file: string): string {
+  return `FT-${file.replace(/\.[a-z0-9]+$/i, "").replace(/[^a-zA-Z0-9]/g, "-")}`;
+}
+
+/**
+ * 注入自选字体 @font-face 并切换 --font-ui / --font-lyric。
+ * 字体文件缺失或无法解析时回退默认字体，不会白屏。
+ */
+export async function applyCustomFonts(
+  prefs: Pick<AppearancePrefs, "uiFont" | "lyricFont">,
+  read: (file: string) => Promise<{ file: string; label: string; dataUrl: string } | null>,
+  onMissing?: (kind: "ui" | "lyric", file: string) => void
+): Promise<void> {
+  const root = document.documentElement.style;
+  const faces: string[] = [];
+  const seen = new Map<string, string>();
+
+  const loadOne = async (file: string | null, kind: "ui" | "lyric"): Promise<string | null> => {
+    if (!file) return null;
+    if (seen.has(file)) return seen.get(file) ?? null;
+    try {
+      const res = await read(file);
+      if (!res?.dataUrl) {
+        seen.set(file, "missing");
+        onMissing?.(kind, file);
+        return null;
+      }
+      const family = safeFamilyLabel(res.file);
+      const fmt = res.file.toLowerCase().endsWith(".otf")
+        ? "opentype"
+        : res.file.toLowerCase().endsWith(".woff2")
+          ? "woff2"
+          : res.file.toLowerCase().endsWith(".woff")
+            ? "woff"
+            : "truetype";
+      faces.push(`@font-face{font-family:"${family}";src:url("${res.dataUrl}") format("${fmt}");font-display:swap;}`);
+      seen.set(file, family);
+      return family;
+    } catch {
+      seen.set(file, "missing");
+      onMissing?.(kind, file);
+      return null;
+    }
+  };
+
+  const uiFamily = await loadOne(prefs.uiFont, "ui");
+  const lyricFamily = await loadOne(prefs.lyricFont, "lyric");
+  ensureFontStyle().textContent = faces.join("\n");
+  if (uiFamily && uiFamily !== "missing") root.setProperty("--font-ui", `"${uiFamily}", var(--font)`);
+  else root.removeProperty("--font-ui");
+  if (lyricFamily && lyricFamily !== "missing") root.setProperty("--font-lyric", `"${lyricFamily}", var(--font-ui, var(--font))`);
+  else root.removeProperty("--font-lyric");
+}
+
+export function fontLabel(fonts: FontInfo[], file: string | null): string {
+  if (!file) return "跟随默认";
+  return fonts.find((f) => f.file === file)?.label ?? file;
 }
 
 /** 传给桌面歌词悬窗的主题变量（纯 CSS 自定义属性） */

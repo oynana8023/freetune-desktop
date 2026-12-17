@@ -129,6 +129,11 @@ port.on("message", async (event) => {
       reply({ ok: true, result: loaded });
       return;
     }
+    if (msg.kind === "unload") {
+      plugins.delete(String(msg.platform ?? ""));
+      reply({ ok: true, result: true });
+      return;
+    }
     if (msg.kind === "credential") {
       credentials.set(String(msg.platform), String(msg.cookie ?? ""));
       reply({ ok: true, result: true });

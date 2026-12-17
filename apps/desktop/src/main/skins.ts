@@ -3,13 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { log } from "./logger";
 import { getSettings, patchSettings } from "./settings";
-import { deriveSafeTokens, isColorString, type TokenInput } from "./skinColor";
+import { contrastRatio, deriveSafeTokens, flatten, isColorString, parseColor, type TokenInput } from "./skinColor";
 import { readZip, writeZip, type ZipEntry } from "./zip";
 import { DEFAULT_DAY_SKIN, DEFAULT_NIGHT_SKIN } from "../shared/defaults";
 import type {
   ResolvedSkin,
   SkinAmbient,
   SkinBackground,
+  SkinEditPatch,
   SkinList,
   SkinLyrics,
   SkinMutation,
@@ -46,8 +47,8 @@ const NIGHT_TOKENS: TokenInput = {
   danger: "#E07A72",
 };
 
-const DEFAULT_BACKGROUND = { type: "solid" as const, value: "#F6F8F7", image: null, visibility: 1, autoContrast: true };
-const NIGHT_BACKGROUND = { type: "solid" as const, value: "#101416", image: null, visibility: 1, autoContrast: true };
+const DEFAULT_BACKGROUND = { type: "solid" as const, value: "#F6F8F7", image: null, visibility: 1, blur: 0, autoContrast: true };
+const NIGHT_BACKGROUND = { type: "solid" as const, value: "#101416", image: null, visibility: 1, blur: 0, autoContrast: true };
 const DEFAULT_PLAYER: SkinPlayer = { coverShape: "card", progressStyle: "line", vinylSpin: false };
 const DEFAULT_LYRICS: SkinLyrics = { align: "center", highlight: "karaoke", fontScale: 1 };
 const DEFAULT_AMBIENT: SkinAmbient = { motion: "none" };
@@ -105,7 +106,7 @@ interface RawSkin {
 
 const TOP_KEYS = ["skinVersion", "id", "name", "author", "scheme", "tokens", "background", "player", "lyrics", "ambient"];
 const TOKEN_KEYS = ["accent", "accentTint", "background", "surface", "border", "text", "textSecondary", "textMuted", "danger"];
-const BG_KEYS = ["type", "value", "image", "visibility", "autoContrast"];
+const BG_KEYS = ["type", "value", "image", "visibility", "blur", "autoContrast"];
 const PLAYER_KEYS = ["coverShape", "progressStyle", "vinylSpin"];
 const LYRICS_KEYS = ["align", "highlight", "fontScale"];
 const AMBIENT_KEYS = ["motion"];
@@ -187,6 +188,7 @@ export function parseSkin(input: unknown): RawSkin {
       bg.image = null;
     }
     if (b.visibility !== undefined) bg.visibility = checkNum(b.visibility, 0, 1, "background.visibility");
+    if (b.blur !== undefined) bg.blur = checkNum(b.blur, 0, 30, "background.blur");
     if (b.autoContrast !== undefined) {
       if (typeof b.autoContrast !== "boolean") fail("background.autoContrast 必须是布尔值");
       bg.autoContrast = b.autoContrast;
@@ -231,6 +233,12 @@ function skinsDir(): string {
   return path.join(app.getPath("userData"), "skins");
 }
 
+function backgroundsDir(): string {
+  const dir = path.join(app.getPath("userData"), "backgrounds");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 function readImageDataUrl(file: string): string | null {
   try {
     const ext = path.extname(file).toLowerCase();
@@ -258,7 +266,7 @@ function resolveSkin(raw: RawSkin, dir: string | null, builtin: boolean): Resolv
   let wallpaper: string | null = null;
   if (dir && bgRaw.image) {
     const name = path.basename(String(bgRaw.image));
-    wallpaper = readImageDataUrl(path.join(dir, name));
+    wallpaper = readImageDataUrl(path.join(dir, name)) ?? readImageDataUrl(path.join(backgroundsDir(), name));
   }
   const type: SkinBackground["type"] = bgRaw.type === "image" && wallpaper ? "image" : "solid";
   const value = bgRaw.value;
@@ -295,6 +303,7 @@ function resolveSkin(raw: RawSkin, dir: string | null, builtin: boolean): Resolv
       value,
       image: type === "image" ? wallpaper : null,
       visibility: Math.min(1, Math.max(0, bgRaw.visibility)),
+      blur: Math.min(30, Math.max(0, Number.isFinite(bgRaw.blur) ? bgRaw.blur : 0)),
       autoContrast,
     },
     cover: dir ? findCover(dir) : null,
@@ -490,8 +499,11 @@ export async function exportSkinFile(id: string): Promise<{ saved: boolean; path
   ];
   if (dir) {
     if (imageName) {
-      const wp = path.join(dir, path.basename(imageName));
-      if (fs.existsSync(wp)) files.push({ name: path.basename(imageName), data: fs.readFileSync(wp) });
+      const base = path.basename(imageName);
+      const wp = path.join(dir, base);
+      const bgp = path.join(backgroundsDir(), base);
+      const picked = fs.existsSync(wp) ? wp : fs.existsSync(bgp) ? bgp : null;
+      if (picked) files.push({ name: base, data: fs.readFileSync(picked) });
     }
     for (const name of ["cover.png", "cover.jpg", "cover.jpeg", "cover.webp"]) {
       const cp = path.join(dir, name);
@@ -505,4 +517,228 @@ export async function exportSkinFile(id: string): Promise<{ saved: boolean; path
   fs.writeFileSync(out, writeZip(files));
   log("skin", `已导出皮肤 ${id} → ${out}`);
   return { saved: true, path: out };
+}
+
+
+/* ---------- P5 外观 DIY：改色 / 背景图 / 重置 ---------- */
+
+
+const CIRCLE_NUMS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
+
+function nextCustomName(n: number): string {
+  return `自定义${CIRCLE_NUMS[n - 1] ?? n}`;
+}
+
+function cloneAsCustom(baseRaw: RawSkin, baseDir: string | null): { raw: RawSkin; dir: string; baseImage: string | null } {
+  const root = skinsDir();
+  let n = 1;
+  while (fs.existsSync(path.join(root, `custom-${n}`))) n += 1;
+  const id = `custom-${n}`;
+  const dir = path.join(root, id);
+  const raw: RawSkin = {
+    skinVersion: 1,
+    id,
+    name: nextCustomName(n),
+    author: "我",
+    scheme: baseRaw.scheme,
+    tokens: { ...DEFAULT_TOKENS, ...(baseRaw.tokens ?? {}) },
+    background: { ...DEFAULT_BACKGROUND, ...(baseRaw.background ?? {}) },
+    player: { ...DEFAULT_PLAYER, ...(baseRaw.player ?? {}) },
+    lyrics: { ...DEFAULT_LYRICS, ...(baseRaw.lyrics ?? {}) },
+    ambient: { ...DEFAULT_AMBIENT, ...(baseRaw.ambient ?? {}) },
+  };
+  let baseImage: string | null = null;
+  const img = raw.background?.image;
+  if (baseDir && img) {
+    const name = path.basename(String(img));
+    if (fs.existsSync(path.join(baseDir, name))) baseImage = name;
+  }
+  return { raw, dir, baseImage };
+}
+
+function writeCustomSkin(dir: string, raw: RawSkin, imageName: string | null): void {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "skin.json"), JSON.stringify(canonicalDef(raw, imageName), null, 2), "utf8");
+}
+
+function assertEditedContrast(tokens: Partial<TokenInput>, bgValue: string, surface: string): void {
+  const bg = parseColor(bgValue);
+  const surf = flatten(parseColor(surface), bg);
+  const labels: Record<string, string> = { text: "正文颜色", textSecondary: "次要文字颜色", textMuted: "弱化文字颜色" };
+  for (const key of ["text", "textSecondary", "textMuted"] as const) {
+    const val = tokens[key];
+    if (val === undefined) continue;
+    const fg = flatten(parseColor(val), bg);
+    const min = Math.min(contrastRatio(fg, bg), contrastRatio(fg, surf));
+    if (min < 4.5) {
+      throw new Error(`对比度只有 ${min.toFixed(1)}:1（需要 ≥ 4.5:1），请换一个${labels[key] ?? "颜色"}`);
+    }
+  }
+}
+
+/** 编辑当前皮肤：内置皮肤只读 → 自动克隆为「自定义」；自定义皮肤原地更新；修改后立即生效 */
+export function updateSkin(id: string, patch: SkinEditPatch): SkinMutation {
+  const safePatch = patch && typeof patch === "object" ? patch : {};
+  const builtin = builtinRaw(id);
+  let targetRaw: RawSkin;
+  let dir: string;
+  let imageName: string | null = null;
+
+  if (builtin) {
+    const cloned = cloneAsCustom(builtin, null);
+    targetRaw = cloned.raw;
+    dir = cloned.dir;
+    imageName = cloned.baseImage;
+  } else {
+    if (!ID_RE.test(id)) throw new Error(`找不到皮肤：${id}`);
+    dir = path.join(skinsDir(), id);
+    const existing = fs.existsSync(dir) ? readCustomSkinDir(dir) : null;
+    if (!existing || existing.id !== id) throw new Error(`找不到皮肤：${id}`);
+    targetRaw = {
+      ...existing,
+      tokens: { ...DEFAULT_TOKENS, ...(existing.tokens ?? {}) },
+      background: { ...DEFAULT_BACKGROUND, ...(existing.background ?? {}) },
+      player: { ...DEFAULT_PLAYER, ...(existing.player ?? {}) },
+      lyrics: { ...DEFAULT_LYRICS, ...(existing.lyrics ?? {}) },
+      ambient: { ...DEFAULT_AMBIENT, ...(existing.ambient ?? {}) },
+    };
+    const img = targetRaw.background?.image;
+    if (img && fs.existsSync(path.join(dir, path.basename(String(img))))) imageName = path.basename(String(img));
+  }
+
+  if (safePatch.name !== undefined) targetRaw.name = checkText(safePatch.name, "name", 40);
+  if (safePatch.scheme !== undefined) targetRaw.scheme = checkEnum(safePatch.scheme, ["light", "dark"] as const, "scheme");
+  if (safePatch.tokens !== undefined) {
+    const t = checkKeys(safePatch.tokens, TOKEN_KEYS, "tokens");
+    const tokens: Partial<TokenInput> = { ...(targetRaw.tokens ?? {}) };
+    for (const key of TOKEN_KEYS) {
+      if (t[key] !== undefined) tokens[key as keyof TokenInput] = checkColor(t[key], `tokens.${key}`);
+    }
+    const bgFlat = targetRaw.background?.type === "solid"
+      ? (targetRaw.background.value ?? targetRaw.tokens?.background ?? DEFAULT_TOKENS.background)
+      : (tokens.background ?? DEFAULT_TOKENS.background);
+    const changed: Partial<TokenInput> = {};
+    for (const k of TOKEN_KEYS) {
+      if (t[k] !== undefined) changed[k as keyof TokenInput] = tokens[k as keyof TokenInput];
+    }
+    assertEditedContrast(changed, bgFlat, tokens.surface ?? DEFAULT_TOKENS.surface);
+    targetRaw.tokens = tokens as Partial<TokenInput>;
+  }
+  if (safePatch.background !== undefined) {
+    const b = checkKeys(safePatch.background, ["type", "value", "visibility", "blur", "autoContrast"], "background");
+    const bg = { ...DEFAULT_BACKGROUND, ...(targetRaw.background ?? {}) };
+    if (b.type !== undefined) bg.type = checkEnum(b.type, ["solid", "image"] as const, "background.type");
+    if (b.value !== undefined) bg.value = checkColor(b.value, "background.value");
+    if (b.visibility !== undefined) bg.visibility = checkNum(b.visibility, 0, 1, "background.visibility");
+    if (b.blur !== undefined) bg.blur = checkNum(b.blur, 0, 30, "background.blur");
+    if (b.autoContrast !== undefined) {
+      if (typeof b.autoContrast !== "boolean") fail("background.autoContrast 必须是布尔值");
+      bg.autoContrast = b.autoContrast;
+    }
+    if (bg.type === "solid") imageName = null;
+    targetRaw.background = bg;
+  }
+  if (safePatch.lyrics !== undefined) {
+    const l = checkKeys(safePatch.lyrics, LYRICS_KEYS, "lyrics");
+    const lyrics = { ...DEFAULT_LYRICS, ...(targetRaw.lyrics ?? {}) };
+    if (l.align !== undefined) lyrics.align = checkEnum(l.align, ["center", "left"] as const, "lyrics.align");
+    if (l.highlight !== undefined) lyrics.highlight = checkEnum(l.highlight, ["karaoke", "plain"] as const, "lyrics.highlight");
+    if (l.fontScale !== undefined) lyrics.fontScale = checkNum(l.fontScale, 0.75, 1.5, "lyrics.fontScale");
+    targetRaw.lyrics = lyrics;
+  }
+
+  parseSkin(JSON.parse(JSON.stringify({ ...targetRaw, background: { ...(targetRaw.background ?? {}), image: imageName } })));
+  writeCustomSkin(dir, targetRaw, imageName);
+  patchSettings({ activeSkin: targetRaw.id });
+  log("skin", `外观已更新：${targetRaw.id}（${targetRaw.name}）`);
+  return { skin: getActiveSkin(), list: listSkins() };
+}
+
+/** 选择/拖入背景图：复制进皮肤目录并全局生效（所有页面共用）；未传路径时弹系统选择框 */
+export async function setSkinBackground(filePath?: string): Promise<SkinMutation | null> {
+  let src = filePath;
+  if (!src) {
+    const res = await dialog.showOpenDialog({
+      title: "选择背景图片",
+      properties: ["openFile"],
+      filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    src = res.filePaths[0];
+  }
+  if (!fs.existsSync(src)) throw new Error("背景图片不存在");
+  const ext = path.extname(src).toLowerCase();
+  if (!IMAGE_EXT.has(ext)) throw new Error("只支持 png / jpg / webp / gif / avif 图片");
+  const st = fs.statSync(src);
+  if (!st.isFile() || st.size === 0) throw new Error("背景图片无效");
+  if (st.size > 8 * 1024 * 1024) throw new Error("背景图片不能超过 8MB");
+
+  const activeId = getActiveSkin().id;
+  const builtin = builtinRaw(activeId);
+  let targetRaw: RawSkin;
+  let dir: string;
+  if (builtin) {
+    const cloned = cloneAsCustom(builtin, null);
+    targetRaw = cloned.raw;
+    dir = cloned.dir;
+  } else {
+    dir = path.join(skinsDir(), activeId);
+    const existing = readCustomSkinDir(dir);
+    if (!existing) throw new Error(`找不到皮肤：${activeId}`);
+    targetRaw = {
+      ...existing,
+      tokens: { ...DEFAULT_TOKENS, ...(existing.tokens ?? {}) },
+      background: { ...DEFAULT_BACKGROUND, ...(existing.background ?? {}) },
+      player: { ...DEFAULT_PLAYER, ...(existing.player ?? {}) },
+      lyrics: { ...DEFAULT_LYRICS, ...(existing.lyrics ?? {}) },
+      ambient: { ...DEFAULT_AMBIENT, ...(existing.ambient ?? {}) },
+    };
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  const bgDir = backgroundsDir();
+  const imageName = `bg-${Date.now().toString(36)}${ext === ".jpeg" ? ".jpg" : ext}`;
+  fs.copyFileSync(src, path.join(bgDir, imageName));
+  targetRaw.background = {
+    ...DEFAULT_BACKGROUND,
+    ...(targetRaw.background ?? {}),
+    type: "image",
+    image: imageName,
+    visibility: targetRaw.background?.visibility ?? 0.85,
+  };
+  writeCustomSkin(dir, targetRaw, imageName);
+  patchSettings({ activeSkin: targetRaw.id });
+  log("skin", `已设置背景图：${targetRaw.id} ← ${path.basename(src)}`);
+  return { skin: getActiveSkin(), list: listSkins() };
+}
+
+/** 重置自定义皮肤为默认配色/纯色背景/默认歌词与播放器设置 */
+export function resetSkin(id: string): SkinMutation {
+  if (isBuiltinSkinId(id)) throw new Error("内置皮肤不能重置");
+  if (!ID_RE.test(id)) throw new Error(`找不到皮肤：${id}`);
+  const dir = path.join(skinsDir(), id);
+  const existing = fs.existsSync(dir) ? readCustomSkinDir(dir) : null;
+  if (!existing || existing.id !== id) throw new Error(`找不到皮肤：${id}`);
+  const prevImage = existing.background?.image;
+  const raw: RawSkin = {
+    skinVersion: 1,
+    id: existing.id,
+    name: existing.name,
+    author: existing.author,
+    scheme: existing.scheme,
+    tokens: { ...(existing.scheme === "dark" ? NIGHT_TOKENS : DEFAULT_TOKENS) },
+    background: { ...(existing.scheme === "dark" ? NIGHT_BACKGROUND : DEFAULT_BACKGROUND) },
+    player: { ...DEFAULT_PLAYER },
+    lyrics: { ...DEFAULT_LYRICS },
+    ambient: { ...DEFAULT_AMBIENT },
+  };
+  if (prevImage) {
+    try {
+      fs.rmSync(path.join(dir, path.basename(String(prevImage))), { force: true });
+    } catch {
+      // 忽略
+    }
+  }
+  writeCustomSkin(dir, raw, null);
+  patchSettings({ activeSkin: id });
+  return { skin: getActiveSkin(), list: listSkins() };
 }

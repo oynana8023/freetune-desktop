@@ -37,6 +37,26 @@ export interface Settings {
   nightSkinId: string;
   /** 点窗口关闭按钮时的行为：ask 每次询问 / tray 最小化到托盘 / quit 彻底退出 */
   closeAction: CloseAction;
+  /** 外观 DIY：字体 / 字号 / 动效 / 歌词对齐 */
+  appearance: AppearancePrefs;
+}
+
+export interface AppearancePrefs {
+  uiFont: string | null;
+  lyricFont: string | null;
+  /** 界面字号缩放 0.9–1.25 */
+  uiScale: number;
+  /** 歌词字号 px 24–44 */
+  lyricSize: number;
+  /** 动效减弱：system 跟随系统 / reduce 强制减弱 / off 不减弱 */
+  motion: "system" | "reduce" | "off";
+  /** 歌词对齐：follow 跟随皮肤 / center / left */
+  lyricAlign: "follow" | "center" | "left";
+}
+
+export interface FontInfo {
+  file: string;
+  label: string;
 }
 
 export interface WeatherDay {
@@ -87,6 +107,39 @@ export interface PluginMeta {
 export interface PluginSync {
   metas: PluginMeta[];
   manifestVersion: string;
+  installed?: InstalledPlugin[];
+}
+
+export interface InstalledPlugin {
+  platform: string;
+  name: string;
+  version: string;
+  desc?: string;
+  abilities?: string[];
+  enabled: boolean;
+  hasUpdate?: boolean;
+  latestVersion?: string;
+}
+
+export interface SubscriptionPackage {
+  platform: string;
+  name: string;
+  version: string;
+  desc?: string;
+  abilities?: string[];
+  installed: boolean;
+  installedVersion?: string;
+}
+
+export interface SubscriptionParsed {
+  url: string;
+  version: string;
+  packages: SubscriptionPackage[];
+}
+
+export interface PluginUpdateCheck {
+  sync: PluginSync;
+  updates: { platform: string; name: string; from: string; to: string }[];
 }
 
 /* ---------- P2 全能：评论 / MV / 榜单 / 详情 / 导入 / 账号 ---------- */
@@ -263,6 +316,8 @@ export interface SkinBackground {
   value: string;
   image: string | null;
   visibility: number;
+  /** 背景图朦胧度（模糊半径 px）0–30 */
+  blur: number;
   autoContrast: boolean;
 }
 
@@ -313,6 +368,14 @@ export interface SkinList {
 export interface SkinMutation {
   skin: ResolvedSkin;
   list: SkinList;
+}
+
+export interface SkinEditPatch {
+  name?: string;
+  scheme?: "light" | "dark";
+  tokens?: Partial<Record<"accent" | "accentTint" | "background" | "surface" | "border" | "text" | "textSecondary" | "textMuted" | "danger", string>>;
+  background?: Partial<Pick<SkinBackground, "type" | "value" | "visibility" | "blur" | "autoContrast">>;
+  lyrics?: Partial<SkinLyrics>;
 }
 
 /* ---------- 桌面歌词悬窗 ---------- */

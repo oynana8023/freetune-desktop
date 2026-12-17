@@ -9,6 +9,7 @@ import type {
   DesktopLyricsPrefs,
   DesktopLyricsState,
   DiagResult,
+  FontInfo,
   LibraryData,
   ListPage,
   LyricResult,
@@ -16,6 +17,8 @@ import type {
   MusicItem,
   MvItem,
   PluginSync,
+  PluginUpdateCheck,
+  SubscriptionParsed,
   QrLoginCreate,
   QrLoginPoll,
   RecommendTags,
@@ -23,6 +26,7 @@ import type {
   RpcResult,
   SearchResult,
   Settings,
+  SkinEditPatch,
   SkinList,
   SkinMutation,
   StatsRange,
@@ -53,7 +57,11 @@ declare global {
         search(platform: string, query: string, page?: number, type?: string): Promise<RpcResult<SearchResult>>;
         mediaSource(platform: string, item: unknown, quality?: string): Promise<RpcResult<MediaSource>>;
         lyric(platform: string, item: unknown): Promise<RpcResult<LyricResult | null>>;
-        refresh(): Promise<RpcResult<PluginSync>>;
+        refresh(): Promise<RpcResult<PluginUpdateCheck>>;
+        parseSubscription(url: string): Promise<RpcResult<SubscriptionParsed>>;
+        installSubscription(url: string, platforms: string[]): Promise<RpcResult<PluginSync>>;
+        setEnabled(platform: string, enabled: boolean): Promise<RpcResult<PluginSync>>;
+        uninstall(platform: string): Promise<RpcResult<PluginSync>>;
         comments(platform: string, item: unknown, page?: number): Promise<RpcResult<CommentPage>>;
         mvs(platform: string, item: unknown, page?: number): Promise<RpcResult<{ isEnd?: boolean; data?: MvItem[] }>>;
         videoUrl(platform: string, video: unknown, quality?: string): Promise<RpcResult<VideoSource>>;
@@ -106,7 +114,16 @@ declare global {
         import(filePath?: string): Promise<RpcResult<SkinMutation | null>>;
         export(id: string): Promise<RpcResult<{ saved: boolean; path?: string }>>;
         remove(id: string): Promise<RpcResult<SkinMutation>>;
+        update(id: string, patch: SkinEditPatch): Promise<RpcResult<SkinMutation>>;
+        setBackground(filePath?: string): Promise<RpcResult<SkinMutation | null>>;
+        reset(id: string): Promise<RpcResult<SkinMutation>>;
         onChanged(cb: (skin: ResolvedSkin) => void): () => void;
+      };
+      fonts: {
+        list(): Promise<RpcResult<FontInfo[]>>;
+        import(filePath?: string): Promise<RpcResult<{ fonts: FontInfo[]; added: FontInfo } | null>>;
+        remove(file: string): Promise<RpcResult<FontInfo[]>>;
+        data(file: string): Promise<RpcResult<{ file: string; label: string; dataUrl: string } | null>>;
       };
       files: {
         pathForFile(file: File): string;

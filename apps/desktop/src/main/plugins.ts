@@ -10,10 +10,9 @@ import {
 } from "@freetune/hub";
 import { log } from "./logger";
 import { getCredential } from "./credentials";
-import type { PluginMeta, PluginSync } from "../shared/types";
+import type { InstalledPlugin, PluginMeta, PluginSync, SubscriptionPackage } from "../shared/types";
 
-const MANIFEST_URL = "https://gitee.com/star_en/freetune-music-sources/raw/master/plugins/manifest.json";
-const BASE_URL = "https://gitee.com/star_en/freetune-music-sources/raw/master/plugins/";
+const DEFAULT_MANIFEST_URL = "https://gitee.com/star_en/freetune-music-sources/raw/master/plugins/manifest.json";
 
 interface ManifestPkg {
   platform: string;
@@ -33,19 +32,37 @@ interface Manifest {
   packages: ManifestPkg[];
 }
 
+interface StoredPkg extends ManifestPkg {
+  enabled: boolean;
+}
+
+interface InstalledStore {
+  manifestUrl: string;
+  manifestVersion: string;
+  packages: StoredPkg[];
+}
+
 type PluginLoader = (
   platform: string,
   code: string,
   credential: string
 ) => Promise<{ methods: string[]; searchTypes: string[] }>;
 
+const SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
+const SAFE_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}\.js$/;
+
 let cache: PluginSync | null = null;
 let inflight: Promise<PluginSync> | null = null;
+let updateHints = new Map<string, string>();
 
 function pluginsDir(): string {
   const dir = path.join(app.getPath("userData"), "plugins");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+function storeFile(): string {
+  return path.join(pluginsDir(), "installed.json");
 }
 
 async function fetchText(url: string, timeoutMs = 20000): Promise<string> {
@@ -58,44 +75,153 @@ async function fetchText(url: string, timeoutMs = 20000): Promise<string> {
   return res.text();
 }
 
-async function loadManifest(): Promise<Manifest> {
-  const cacheFile = path.join(pluginsDir(), "manifest.json");
-  try {
-    const text = await fetchText(MANIFEST_URL);
-    const m = JSON.parse(text) as Manifest;
-    if (!Array.isArray(m.packages)) throw new Error("manifest 缺少 packages");
-    fs.writeFileSync(cacheFile, text, "utf8");
-    log("plugins", `manifest 已更新 v${m.version ?? "?"}（${m.packages.length} 个包）`);
-    return m;
-  } catch (e) {
-    log("plugins", `manifest 拉取失败，尝试本地缓存：${(e as Error).message}`);
-    if (fs.existsSync(cacheFile)) return JSON.parse(fs.readFileSync(cacheFile, "utf8")) as Manifest;
-    throw e;
-  }
-}
-
 const sha256 = (text: string): string => crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
-async function ensurePluginFile(pkg: ManifestPkg): Promise<string> {
+function baseUrlOf(manifestUrl: string): string {
+  return manifestUrl.replace(/[^/]*$/, "");
+}
+
+function normalizeUrl(input: string): string {
+  const raw = String(input ?? "").trim();
+  if (!/^https?:\/\//i.test(raw)) throw new Error("订阅地址需要以 http:// 或 https:// 开头");
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error("订阅地址格式不正确");
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("订阅地址格式不正确");
+  const href = u.toString();
+  if (/\.json(\?.*)?$/i.test(href)) return href;
+  return href.endsWith("/") ? `${href}manifest.json` : href;
+}
+
+function parseManifest(text: string): Manifest {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("订阅内容不是有效的 JSON 清单");
+  }
+  const m = parsed as Partial<Manifest> | null;
+  if (!m || typeof m !== "object" || !Array.isArray(m.packages)) throw new Error("订阅清单缺少 packages");
+  const packages: ManifestPkg[] = [];
+  for (const raw of m.packages) {
+    const p = raw as Partial<ManifestPkg> | null;
+    if (!p || typeof p !== "object") continue;
+    const platform = String(p.platform ?? "").trim();
+    const name = String(p.name ?? "").trim();
+    const version = String(p.version ?? "").trim();
+    const file = String(p.file ?? "").trim();
+    if (!SAFE_ID_RE.test(platform) || !name || !version || !SAFE_FILE_RE.test(file)) {
+      log("plugins", `忽略清单中不合法的条目：${platform || "(无 platform)"}`);
+      continue;
+    }
+    packages.push({
+      platform,
+      name: name.slice(0, 40),
+      version: version.slice(0, 32),
+      file,
+      desc: typeof p.desc === "string" ? p.desc.slice(0, 200) : undefined,
+      abilities: Array.isArray(p.abilities) ? p.abilities.filter((x): x is string => typeof x === "string") : undefined,
+      sha256: typeof p.sha256 === "string" ? p.sha256 : undefined,
+      accountRoute: typeof p.accountRoute === "string" ? p.accountRoute : undefined,
+    });
+  }
+  if (packages.length === 0) throw new Error("订阅清单里没有可用的音源");
+  return { schema: typeof m.schema === "number" ? m.schema : 1, version: typeof m.version === "string" ? m.version : "", packages };
+}
+
+function readStore(): InstalledStore {
+  const file = storeFile();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<InstalledStore>;
+      if (parsed && Array.isArray(parsed.packages)) {
+        return {
+          manifestUrl: typeof parsed.manifestUrl === "string" && parsed.manifestUrl ? parsed.manifestUrl : DEFAULT_MANIFEST_URL,
+          manifestVersion: typeof parsed.manifestVersion === "string" ? parsed.manifestVersion : "",
+          packages: parsed.packages
+            .filter((p): p is StoredPkg => Boolean(p && SAFE_ID_RE.test(String(p.platform)) && SAFE_FILE_RE.test(String(p.file))))
+            .map((p) => ({ ...p, enabled: p.enabled !== false })),
+        };
+      }
+    } catch (e) {
+      log("plugins", `installed.json 损坏，按空壳处理：${e instanceof Error ? e.message : e}`);
+    }
+  }
+  // 兼容旧版自动同步留下的本地缓存：manifest.json + 已下载文件视为已安装
+  const legacyFile = path.join(pluginsDir(), "manifest.json");
+  if (fs.existsSync(legacyFile)) {
+    try {
+      const m = parseManifest(fs.readFileSync(legacyFile, "utf8"));
+      const present = m.packages.filter((p) => fs.existsSync(path.join(pluginsDir(), p.file)));
+      if (present.length > 0) {
+        const store: InstalledStore = {
+          manifestUrl: DEFAULT_MANIFEST_URL,
+          manifestVersion: m.version ?? "",
+          packages: present.map((p) => ({ ...p, enabled: true })),
+        };
+        writeStore(store);
+        return store;
+      }
+    } catch {
+      // 旧缓存不可用则忽略
+    }
+  }
+  return { manifestUrl: DEFAULT_MANIFEST_URL, manifestVersion: "", packages: [] };
+}
+
+function writeStore(store: InstalledStore): void {
+  const file = storeFile();
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
+  fs.renameSync(tmp, file);
+}
+
+async function ensurePluginFile(pkg: ManifestPkg, manifestUrl: string): Promise<string> {
+  if (!SAFE_FILE_RE.test(pkg.file)) throw new Error("插件文件名不合法");
   const filePath = path.join(pluginsDir(), pkg.file);
   if (fs.existsSync(filePath)) {
     const cached = fs.readFileSync(filePath, "utf8");
     if (!pkg.sha256 || sha256(cached) === pkg.sha256) return cached;
     log("plugins", `${pkg.file} 校验不过，重新下载`);
   }
-  const text = await fetchText(BASE_URL + encodeURIComponent(pkg.file));
+  const text = await fetchText(baseUrlOf(manifestUrl) + encodeURIComponent(pkg.file));
   if (pkg.sha256 && sha256(text) !== pkg.sha256) throw new Error(`${pkg.file} sha256 不匹配`);
   fs.writeFileSync(filePath, text, "utf8");
   log("plugins", `已下载 ${pkg.file}`);
   return text;
 }
 
+function listInstalledFrom(store: InstalledStore): InstalledPlugin[] {
+  return store.packages.map((p) => ({
+    platform: p.platform,
+    name: p.name,
+    version: p.version,
+    desc: p.desc,
+    abilities: p.abilities,
+    enabled: p.enabled,
+    hasUpdate: updateHints.has(p.platform) && updateHints.get(p.platform) !== p.version,
+    latestVersion: updateHints.get(p.platform),
+  }));
+}
+
+export function listInstalled(): InstalledPlugin[] {
+  return listInstalledFrom(readStore());
+}
+
+export function invalidatePluginsCache(): void {
+  cache = null;
+}
+
 async function syncOnce(load: PluginLoader): Promise<PluginSync> {
-  const manifest = await loadManifest();
+  const store = readStore();
   const metas: PluginMeta[] = [];
-  for (const pkg of manifest.packages) {
+  for (const pkg of store.packages) {
+    if (!pkg.enabled) continue;
     try {
-      const code = await ensurePluginFile(pkg);
+      const code = await ensurePluginFile(pkg, store.manifestUrl);
       const loaded = await load(pkg.platform, code, getCredential(pkg.platform));
       const methods = loaded.methods;
       const declared = declareCapabilities(pkg.abilities ?? []) as Capability[];
@@ -136,11 +262,10 @@ async function syncOnce(load: PluginLoader): Promise<PluginSync> {
       log("plugins", `加载 ${pkg.platform} 失败：${message}`);
     }
   }
-  if (!metas.some((m) => !m.failed)) throw new Error("没有可用的音源插件");
-  return { metas, manifestVersion: manifest.version ?? "" };
+  return { metas, manifestVersion: store.manifestVersion, installed: listInstalledFrom(store) };
 }
 
-/** 同步订阅清单并加载全部插件；force=true 时重新拉清单、重新校验文件并加载 */
+/** 加载已安装且启用的插件（空壳状态返回空列表，不联网、不自动同步） */
 export function syncPlugins(load: PluginLoader, force = false): Promise<PluginSync> {
   if (!force && cache) return Promise.resolve(cache);
   if (inflight) return inflight;
@@ -153,4 +278,125 @@ export function syncPlugins(load: PluginLoader, force = false): Promise<PluginSy
       inflight = null;
     });
   return inflight;
+}
+
+export interface ParsedSubscription {
+  url: string;
+  version: string;
+  packages: SubscriptionPackage[];
+}
+
+/** 解析订阅地址指向的清单（只读清单，不下载插件代码） */
+export async function parseSubscription(inputUrl: string): Promise<ParsedSubscription> {
+  const url = normalizeUrl(inputUrl);
+  const text = await fetchText(url);
+  const m = parseManifest(text);
+  const store = readStore();
+  const installedMap = new Map(store.packages.map((p) => [p.platform, p.version]));
+  return {
+    url,
+    version: m.version ?? "",
+    packages: m.packages.map((p) => ({
+      platform: p.platform,
+      name: p.name,
+      version: p.version,
+      desc: p.desc,
+      abilities: p.abilities,
+      installed: installedMap.has(p.platform),
+      installedVersion: installedMap.get(p.platform),
+    })),
+  };
+}
+
+/** 从订阅导入所选音源：下载代码、写入已安装列表并加载 */
+export async function installSubscription(load: PluginLoader, inputUrl: string, platforms: string[]): Promise<PluginSync> {
+  const url = normalizeUrl(inputUrl);
+  const wanted = new Set(Array.isArray(platforms) ? platforms.map(String) : []);
+  if (wanted.size === 0) throw new Error("请先选择要导入的音源");
+  const text = await fetchText(url);
+  const m = parseManifest(text);
+  const chosen = m.packages.filter((p) => wanted.has(p.platform));
+  if (chosen.length === 0) throw new Error("所选音源不在订阅清单里");
+
+  const store = readStore();
+  for (const pkg of chosen) {
+    await ensurePluginFile(pkg, url);
+    const next: StoredPkg = { ...pkg, enabled: true };
+    const idx = store.packages.findIndex((p) => p.platform === pkg.platform);
+    if (idx >= 0) store.packages[idx] = next;
+    else store.packages.push(next);
+    updateHints.delete(pkg.platform);
+  }
+  store.manifestUrl = url;
+  store.manifestVersion = m.version ?? "";
+  writeStore(store);
+  invalidatePluginsCache();
+  log("plugins", `已从订阅导入 ${chosen.map((c) => c.platform).join(",")}（清单 v${m.version ?? "?"}）`);
+  return syncPlugins(load, false);
+}
+
+export interface UpdateCheckResult {
+  sync: PluginSync;
+  updates: { platform: string; name: string; from: string; to: string }[];
+}
+
+/** 检查更新：只检查已安装的音源；有新版本才下载替换 */
+export async function checkPluginUpdates(load: PluginLoader): Promise<UpdateCheckResult> {
+  const store = readStore();
+  if (store.packages.length === 0) {
+    updateHints = new Map();
+    invalidatePluginsCache();
+    const sync = await syncPlugins(load, false);
+    return { sync, updates: [] };
+  }
+  const text = await fetchText(store.manifestUrl || DEFAULT_MANIFEST_URL);
+  const m = parseManifest(text);
+  const remote = new Map(m.packages.map((p) => [p.platform, p]));
+  const updates: { platform: string; name: string; from: string; to: string }[] = [];
+  for (const pkg of store.packages) {
+    const r = remote.get(pkg.platform);
+    if (!r) continue;
+    if (r.version !== pkg.version) {
+      await ensurePluginFile(r, store.manifestUrl || DEFAULT_MANIFEST_URL);
+      updates.push({ platform: pkg.platform, name: pkg.name, from: pkg.version, to: r.version });
+      Object.assign(pkg, r);
+    }
+  }
+  store.manifestVersion = m.version ?? store.manifestVersion;
+  writeStore(store);
+  updateHints = new Map(store.packages.map((p) => [p.platform, remote.get(p.platform)?.version ?? p.version]));
+  invalidatePluginsCache();
+  log("plugins", `检查更新完成：${updates.length} 个音源有更新`);
+  return { sync: await syncPlugins(load, false), updates };
+}
+
+export function setPluginEnabled(platform: string, enabled: boolean): InstalledPlugin[] {
+  const store = readStore();
+  const pkg = store.packages.find((p) => p.platform === platform);
+  if (!pkg) throw new Error(`未安装音源：${platform}`);
+  pkg.enabled = Boolean(enabled);
+  writeStore(store);
+  invalidatePluginsCache();
+  return listInstalledFrom(store);
+}
+
+export function uninstallPlugin(platform: string): { file: string | null; installed: InstalledPlugin[] } {
+  const store = readStore();
+  const idx = store.packages.findIndex((p) => p.platform === platform);
+  if (idx < 0) throw new Error(`未安装音源：${platform}`);
+  const [removed] = store.packages.splice(idx, 1);
+  writeStore(store);
+  updateHints.delete(platform);
+  invalidatePluginsCache();
+  let file: string | null = null;
+  if (removed.file && SAFE_FILE_RE.test(removed.file) && !store.packages.some((p) => p.file === removed.file)) {
+    try {
+      fs.rmSync(path.join(pluginsDir(), removed.file), { force: true });
+      file = removed.file;
+    } catch {
+      // 删除文件失败不影响卸载状态
+    }
+  }
+  log("plugins", `已卸载 ${platform}`);
+  return { file, installed: listInstalledFrom(store) };
 }

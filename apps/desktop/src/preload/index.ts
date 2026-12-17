@@ -24,6 +24,11 @@ const api = {
       ipcRenderer.invoke("ft:plugins:media-source", platform, item, quality),
     lyric: (platform: string, item: unknown) => ipcRenderer.invoke("ft:plugins:lyric", platform, item),
     refresh: () => ipcRenderer.invoke("ft:plugins:refresh"),
+    parseSubscription: (url: string) => ipcRenderer.invoke("ft:plugins:parse-subscription", url),
+    installSubscription: (url: string, platforms: string[]) =>
+      ipcRenderer.invoke("ft:plugins:install-subscription", url, platforms),
+    setEnabled: (platform: string, enabled: boolean) => ipcRenderer.invoke("ft:plugins:set-enabled", platform, enabled),
+    uninstall: (platform: string) => ipcRenderer.invoke("ft:plugins:uninstall", platform),
     comments: (platform: string, item: unknown, page = 1) =>
       ipcRenderer.invoke("ft:plugins:comments", platform, item, page),
     mvs: (platform: string, item: unknown, page = 1) => ipcRenderer.invoke("ft:plugins:mvs", platform, item, page),
@@ -82,7 +87,16 @@ const api = {
     import: (filePath?: string) => ipcRenderer.invoke("ft:skin:import", filePath),
     export: (id: string) => ipcRenderer.invoke("ft:skin:export", id),
     remove: (id: string) => ipcRenderer.invoke("ft:skin:remove", id),
+    update: (id: string, patch: unknown) => ipcRenderer.invoke("ft:skin:update", id, patch),
+    setBackground: (filePath?: string) => ipcRenderer.invoke("ft:skin:set-background", filePath),
+    reset: (id: string) => ipcRenderer.invoke("ft:skin:reset", id),
     onChanged: (cb: (skin: unknown) => void) => on("ft:skin:changed", cb),
+  },
+  fonts: {
+    list: () => ipcRenderer.invoke("ft:fonts:list"),
+    import: (filePath?: string) => ipcRenderer.invoke("ft:fonts:import", filePath),
+    remove: (file: string) => ipcRenderer.invoke("ft:fonts:remove", file),
+    data: (file: string) => ipcRenderer.invoke("ft:fonts:data", file),
   },
   files: {
     pathForFile: (file: File) => webUtils.getPathForFile(file),
