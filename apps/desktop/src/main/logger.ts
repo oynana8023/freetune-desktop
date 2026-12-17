@@ -20,6 +20,8 @@ function logFile(): string {
 function open(): void {
   try {
     fs.mkdirSync(logDir(), { recursive: true });
+    // createWriteStream 是异步打开文件；先同步建好文件，否则全新环境下紧随其后的 statSync 会抛 ENOENT
+    if (!fs.existsSync(logFile())) fs.writeFileSync(logFile(), "");
     stream = fs.createWriteStream(logFile(), { flags: "a" });
     bytes = fs.statSync(logFile()).size;
   } catch {
