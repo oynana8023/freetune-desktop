@@ -62,6 +62,18 @@ const api = {
     toggleFavorite: (item: unknown) => ipcRenderer.invoke("ft:library:toggle-favorite", item),
     addHistory: (item: unknown) => ipcRenderer.invoke("ft:library:add-history", item),
     clearHistory: () => ipcRenderer.invoke("ft:library:clear-history"),
+    createPlaylist: (name: string) => ipcRenderer.invoke("ft:library:create-playlist", name),
+    renamePlaylist: (id: string, name: string) => ipcRenderer.invoke("ft:library:rename-playlist", id, name),
+    deletePlaylist: (id: string) => ipcRenderer.invoke("ft:library:delete-playlist", id),
+    addToPlaylist: (id: string, items: unknown) => ipcRenderer.invoke("ft:library:add-to-playlist", id, items),
+    removeFromPlaylist: (id: string, item: unknown) =>
+      ipcRenderer.invoke("ft:library:remove-from-playlist", id, item),
+    pickLocal: () => ipcRenderer.invoke("ft:library:pick-local"),
+    removeLocal: (item: unknown) => ipcRenderer.invoke("ft:library:remove-local", item),
+    localUrl: (item: unknown) => ipcRenderer.invoke("ft:library:local-url", item),
+  },
+  cache: {
+    stats: () => ipcRenderer.invoke("ft:cache:stats"),
   },
   skin: {
     list: () => ipcRenderer.invoke("ft:skin:list"),
@@ -84,6 +96,7 @@ const api = {
     info: () => ipcRenderer.invoke("ft:app:info"),
     reveal: (target: string, filePath?: string) => ipcRenderer.invoke("ft:app:reveal", target, filePath),
     openExternal: (url: string) => ipcRenderer.invoke("ft:app:open-external", url),
+    onAction: (cb: (action: string) => void) => on("ft:app:action", cb),
   },
   diag: {
     export: () => ipcRenderer.invoke("ft:diag:export"),

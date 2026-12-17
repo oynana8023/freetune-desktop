@@ -9,12 +9,14 @@ interface Props {
   error: string | null;
   lines: LyricLine[];
   currentTime: number;
+  switchingSource?: boolean;
+  onSwitchSource?: () => void;
   onClose: () => void;
   onSeek: (sec: number) => void;
 }
 
 /** L3 侧抽屉：同步歌词 */
-export function LyricDrawer({ open, title, loading, error, lines, currentTime, onClose, onSeek }: Props) {
+export function LyricDrawer({ open, title, loading, error, lines, currentTime, switchingSource, onSwitchSource, onClose, onSeek }: Props) {
   const activeIndex = useMemo(() => {
     let idx = -1;
     for (let i = 0; i < lines.length; i += 1) {
@@ -42,9 +44,27 @@ export function LyricDrawer({ open, title, loading, error, lines, currentTime, o
   if (loading) {
     body = <p className="drawer-state">正在加载歌词…</p>;
   } else if (error) {
-    body = <p className="drawer-state">{error}</p>;
+    body = (
+      <div className="drawer-state">
+        <p className="stage-lyric-state">{error}</p>
+        {onSwitchSource && (
+          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+            {switchingSource ? "正在找其他音源…" : "换个源试试"}
+          </button>
+        )}
+      </div>
+    );
   } else if (!lines.length) {
-    body = <p className="drawer-state">这首歌没有歌词</p>;
+    body = (
+      <div className="drawer-state">
+        <p className="stage-lyric-state">这首歌没有歌词</p>
+        {onSwitchSource && (
+          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+            {switchingSource ? "正在找其他音源…" : "换个源试试"}
+          </button>
+        )}
+      </div>
+    );
   } else {
     body = (
       <div className="lyric-list">

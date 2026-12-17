@@ -3,6 +3,7 @@ import { Heart, MessageCircle, User, X } from "lucide-react";
 import type { MusicComment, MusicItem } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
 import { fmtCount, fmtCommentDate } from "../format";
+import { coverSrc } from "../media";
 
 interface Props {
   open: boolean;
@@ -189,7 +190,7 @@ function CommentBlock({ comment, reply = false }: { comment: MusicComment; reply
     <article className={`comment${reply ? " is-reply" : ""}`}>
       <span className="comment-avatar" aria-hidden>
         {avatar && !avatarFailed ? (
-          <img src={avatar} alt="" loading="lazy" onError={() => setAvatarFailed(true)} />
+          <img src={coverSrc(avatar)} alt="" loading="lazy" onError={() => setAvatarFailed(true)} />
         ) : (
           <User size={15} strokeWidth={1.5} />
         )}

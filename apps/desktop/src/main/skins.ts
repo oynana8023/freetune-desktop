@@ -113,6 +113,7 @@ const AMBIENT_KEYS = ["motion"];
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const IMAGE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
+// eslint-disable-next-line no-control-regex -- 拦截含 NUL 控制字符的样式文本是刻意为之
 const DANGEROUS_TEXT = /[<>{};\\]|url\s*\(|expression\s*\(|javascript:|@import|\u0000/i;
 
 function fail(msg: string): never {

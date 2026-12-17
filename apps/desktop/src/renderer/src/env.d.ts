@@ -87,6 +87,17 @@ declare global {
         toggleFavorite(item: MusicItem): Promise<RpcResult<LibraryData>>;
         addHistory(item: MusicItem): Promise<RpcResult<LibraryData>>;
         clearHistory(): Promise<RpcResult<LibraryData>>;
+        createPlaylist(name: string): Promise<RpcResult<LibraryData>>;
+        renamePlaylist(id: string, name: string): Promise<RpcResult<LibraryData>>;
+        deletePlaylist(id: string): Promise<RpcResult<LibraryData>>;
+        addToPlaylist(id: string, items: MusicItem | MusicItem[]): Promise<RpcResult<LibraryData>>;
+        removeFromPlaylist(id: string, item: MusicItem): Promise<RpcResult<LibraryData>>;
+        pickLocal(): Promise<RpcResult<LibraryData | null>>;
+        removeLocal(item: MusicItem): Promise<RpcResult<LibraryData>>;
+        localUrl(item: MusicItem): Promise<RpcResult<{ url: string }>>;
+      };
+      cache: {
+        stats(): Promise<RpcResult<{ audioMB: number; coversMB: number }>>;
       };
       skin: {
         list(): Promise<RpcResult<SkinList>>;
@@ -109,6 +120,7 @@ declare global {
         info(): Promise<RpcResult<AppInfo>>;
         reveal(target: "data" | "logs" | "diagnostics", filePath?: string): Promise<RpcResult<boolean>>;
         openExternal(url: string): Promise<RpcResult<boolean>>;
+        onAction(cb: (action: string) => void): () => void;
       };
       diag: {
         export(): Promise<RpcResult<DiagResult>>;

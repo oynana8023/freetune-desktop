@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyError } from "@freetune/hub";
@@ -8,9 +8,24 @@ import { fetchWeather, geocodeCity, resolveLocationByIp } from "./weather";
 import { PluginManager } from "./pluginManager";
 import { syncPlugins } from "./plugins";
 import { clearCredential, setCredential } from "./credentials";
-import { addHistory, clearHistory, getLibrary, toggleFavorite } from "./library";
+import {
+  addHistory,
+  addToPlaylist,
+  clearHistory,
+  createPlaylist,
+  deletePlaylist,
+  getLibrary,
+  isLocalTrack,
+  pickLocalTracks,
+  removeFromPlaylist,
+  removeLocalTrack,
+  renamePlaylist,
+  toggleFavorite,
+} from "./library";
+import { getCacheStats, localMediaUrl, registerMediaSchemes, setupMediaProtocols } from "./media";
+import { destroyTray, initTray } from "./tray";
 import { recordPlay, resetStats, summarize } from "./stats";
-import { exportDiagnostics, getAppInfo } from "./diagnostics";
+import { exportDiagnostics, getAppInfo, setBootMs } from "./diagnostics";
 import { checkForUpdates, configureUpdater, getUpdaterStatus, initUpdater, quitAndInstall } from "./updater";
 import {
   applySkin,
@@ -51,6 +66,23 @@ const pluginManager = new PluginManager();
 let pluginsReady: Promise<PluginSync> | null = null;
 let lastPluginSync: PluginSync | null = null;
 let pendingSkinFile: string | null = null;
+const bootStart = Date.now();
+
+registerMediaSchemes();
+
+function sendAppAction(action: string): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:app:action", action);
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
 
 const pluginLoader = (platform: string, code: string, credential: string) => pluginManager.load(platform, code, credential);
 
@@ -99,7 +131,11 @@ function createWindow(): void {
       sandbox: false,
     },
   });
-  mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.once("ready-to-show", () => {
+    setBootMs(Date.now() - bootStart);
+    log("boot", `主窗口就绪 ${Date.now() - bootStart}ms`);
+    mainWindow?.show();
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
     closeLyricWindow();
@@ -231,6 +267,18 @@ function registerIpc(): void {
   safeHandle("ft:library:toggle-favorite", (item: MusicItem) => toggleFavorite(item));
   safeHandle("ft:library:add-history", (item: MusicItem) => addHistory(item));
   safeHandle("ft:library:clear-history", () => clearHistory());
+  safeHandle("ft:library:create-playlist", (name: unknown) => createPlaylist(name));
+  safeHandle("ft:library:rename-playlist", (id: string, name: unknown) => renamePlaylist(id, name));
+  safeHandle("ft:library:delete-playlist", (id: string) => deletePlaylist(id));
+  safeHandle("ft:library:add-to-playlist", (id: string, items: MusicItem | MusicItem[]) => addToPlaylist(id, items));
+  safeHandle("ft:library:remove-from-playlist", (id: string, item: MusicItem) => removeFromPlaylist(id, item));
+  safeHandle("ft:library:pick-local", () => pickLocalTracks());
+  safeHandle("ft:library:remove-local", (item: MusicItem) => removeLocalTrack(item));
+  safeHandle("ft:library:local-url", (item: MusicItem) => {
+    if (!isLocalTrack(item)) throw new Error("本地曲目不在音乐库中");
+    return { url: localMediaUrl(item.id) };
+  });
+  safeHandle("ft:cache:stats", () => getCacheStats());
   safeHandle("ft:skin:list", () => listSkins());
   safeHandle("ft:skin:active", () => getActiveSkin());
   safeHandle("ft:skin:apply", (id: string) => {
@@ -360,6 +408,7 @@ if (!gotLock) {
 
   void app.whenReady().then(() => {
     initLogger();
+    setupMediaProtocols();
     configureLyricWindow({ getMainWindow: () => mainWindow });
     configureUpdater((s) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:updater:status", s);
@@ -367,6 +416,18 @@ if (!gotLock) {
     initUpdater();
     registerIpc();
     createWindow();
+    initTray({
+      show: showMainWindow,
+      send: sendAppAction,
+      quit: () => app.quit(),
+    });
+    try {
+      globalShortcut.register("CommandOrControl+Alt+Space", () => sendAppAction("toggle-play"));
+      globalShortcut.register("CommandOrControl+Alt+M", showMainWindow);
+      log("shortcut", "全局快捷键已注册（Ctrl+Alt+Space 播放/暂停，Ctrl+Alt+M 显示窗口）");
+    } catch (e) {
+      log("shortcut", `全局快捷键注册失败：${(e as Error).message}`);
+    }
     installSkinFromArgv(process.argv);
     if (pendingSkinFile) {
       installSkinFromArgv(["", pendingSkinFile]);
@@ -380,5 +441,10 @@ if (!gotLock) {
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
+  });
+
+  app.on("will-quit", () => {
+    globalShortcut.unregisterAll();
+    destroyTray();
   });
 }

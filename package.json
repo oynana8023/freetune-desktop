@@ -12,7 +12,9 @@
     "build": "npm run build -w @freetune/desktop",
     "start": "npm run start -w @freetune/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint .",
+    "e2e": "npm run e2e -w @freetune/desktop"
   },
   "engines": {
     "node": ">=20"
@@ -23,6 +25,11 @@
     "esbuild@0.25.12": true
   },
   "devDependencies": {
-    "playwright-core": "^1.66.0"
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
+    "playwright-core": "^1.66.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

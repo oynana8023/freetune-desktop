@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Music2, Play, X } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
+import { coverSrc } from "../media";
 
 interface Props {
   open: boolean;
@@ -63,7 +64,7 @@ export function QueueDrawer({ open, elevated = false, items, currentIndex, onClo
                     {current ? <Play size={12} strokeWidth={1.5} fill="currentColor" /> : i + 1}
                   </span>
                   <span className="queue-cover" aria-hidden>
-                    {item.artwork ? <img src={item.artwork} alt="" loading="lazy" /> : <Music2 size={14} strokeWidth={1.5} />}
+                    {item.artwork ? <img src={coverSrc(item.artwork)} alt="" loading="lazy" /> : <Music2 size={14} strokeWidth={1.5} />}
                   </span>
                   <span className="queue-main">
                     <span className="queue-title">{item.title}</span>

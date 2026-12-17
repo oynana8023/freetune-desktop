@@ -3,6 +3,7 @@ import { CalendarCheck, LogIn, LogOut, RefreshCw, User } from "lucide-react";
 import type { AccountInfo, AuthStatus, CheckInResult, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
 import { CAPABILITY_LABELS } from "../normalize";
+import { coverSrc } from "../media";
 
 interface Props {
   plugins: PluginMeta[];
@@ -138,7 +139,7 @@ export function PluginCenterPage({ plugins, manifestVersion, refreshing, authVer
                   {loggedIn ? (
                     <>
                       <span className="pc-avatar" aria-hidden>
-                        {avatar ? <img src={avatar} alt="" /> : <User size={16} strokeWidth={1.5} />}
+                        {avatar ? <img src={coverSrc(avatar)} alt="" /> : <User size={16} strokeWidth={1.5} />}
                       </span>
                       <span className="pc-account-main">
                         <span className="pc-account-name">{vipText(account, a?.status)}</span>

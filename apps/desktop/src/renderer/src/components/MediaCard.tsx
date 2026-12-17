@@ -1,5 +1,6 @@
 import { Disc3, ListMusic, Play, Trophy, User } from "lucide-react";
 import { artworkOf, authorOf, titleOf, worksText } from "../normalize";
+import { coverSrc } from "../media";
 
 export type CardKind = "album" | "sheet" | "rank" | "artist" | "mv";
 
@@ -35,7 +36,7 @@ export function MediaCard({ kind, item, onOpen }: Props) {
       aria-label={`${cardKindLabel(kind)} ${title}`}
     >
       <span className="media-card-cover">
-        {cover ? <img src={cover} alt="" loading="lazy" /> : <Fallback size={22} strokeWidth={1.5} aria-hidden />}
+        {cover ? <img src={coverSrc(cover)} alt="" loading="lazy" /> : <Fallback size={22} strokeWidth={1.5} aria-hidden />}
         {kind === "mv" && (
           <span className="media-card-play" aria-hidden>
             <Play size={16} strokeWidth={1.5} fill="currentColor" />

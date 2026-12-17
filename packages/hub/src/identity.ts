@@ -9,7 +9,7 @@ export function normalizeText(input: unknown): string {
   s = s.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - FULLWIDTH_OFFSET));
   s = s.replace(/\u3000/g, " ").toLowerCase();
   s = s.replace(
-    /[（(\[【]\s*(?:live|现场|伴奏|纯音乐|翻唱|cover|remix|dj|完整版|高清|官方|正式版|电视剧.*|电影.*|动画.*|片头曲|片尾曲|插曲|主题曲|instrumental|inst\.?)\s*[）)\]】]/g,
+    /[（([【]\s*(?:live|现场|伴奏|纯音乐|翻唱|cover|remix|dj|完整版|高清|官方|正式版|电视剧.*|电影.*|动画.*|片头曲|片尾曲|插曲|主题曲|instrumental|inst\.?)\s*[）)\]】]/g,
     ""
   );
   return s.replace(/\s+/g, "");

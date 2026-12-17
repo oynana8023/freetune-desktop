@@ -1,0 +1,11 @@
+/* 远端音频/封面走主进程缓存协议；非 https（本地 / data:）原样返回 */
+
+export function cacheAudioUrl(url: string): string {
+  if (!url) return url;
+  return /^https:\/\//i.test(url) ? `ft-media://audio?u=${encodeURIComponent(url)}` : url;
+}
+
+export function coverSrc(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  return /^https:\/\//i.test(url) ? `ft-cover://img?u=${encodeURIComponent(url)}` : url;
+}

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { decideAfterError, type HubErrorCode } from "@freetune/hub";
 import type {
   City,
   DesktopLyricsState,
   LibraryData,
   MusicItem,
+  Playlist,
   PluginMeta,
   ResolvedSkin,
   Settings,
@@ -12,11 +14,13 @@ import type {
 } from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
 import { ApiError, errMessage, unwrap } from "./api";
-import { parseLrc, type LyricLine } from "./lrc";
+import { normalizeLyric, type LyricLine } from "./lrc";
+import { cacheAudioUrl } from "./media";
 import { applySkinVariables, lyricTheme } from "./skin";
 import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
 import { Sidebar, type View } from "./components/Sidebar";
 import { MiniPlayer } from "./components/MiniPlayer";
+import { SongMenuProvider } from "./components/SongMenu";
 import { LyricDrawer } from "./components/LyricDrawer";
 import { QueueDrawer } from "./components/QueueDrawer";
 import { CommentsDrawer } from "./components/CommentsDrawer";
@@ -58,10 +62,20 @@ export default function App() {
     try {
       setWeather(unwrap(await window.freetune.weather.forecast(city)));
     } catch {
-      // 天气失败静默降级：当天不显示天气行
-      setWeather(null);
+      // 网络失败保留同城市旧数据（主进程已优先回退本地缓存）；换城市失败则不显示
+      setWeather((prev) => (prev && prev.city.name === city.name ? prev : null));
     }
   }, []);
+
+  // 天气每 30 分钟刷新一次（主进程另有 30 分钟缓存，离线时回退缓存）
+  useEffect(() => {
+    if (!settings || settings.locationConsent === null) return;
+    const city = settings.city ?? DEFAULT_CITY;
+    const timer = window.setInterval(() => {
+      void loadWeather(city);
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [settings, loadWeather]);
 
   // ---- 皮肤包 ----
   const [skins, setSkins] = useState<SkinSummary[]>([]);
@@ -249,11 +263,15 @@ export default function App() {
   // ---- 音乐库 ----
   const [favorites, setFavorites] = useState<MusicItem[]>([]);
   const [history, setHistory] = useState<MusicItem[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [localTracks, setLocalTracks] = useState<MusicItem[]>([]);
   const favoriteKeys = useMemo(() => new Set(favorites.map((f) => `${f.platform}:${f.id}`)), [favorites]);
 
   const applyLibrary = useCallback((lib: LibraryData) => {
     setFavorites(lib.favorites);
     setHistory(lib.history);
+    setPlaylists(lib.playlists ?? []);
+    setLocalTracks(lib.localTracks ?? []);
   }, []);
 
   const toggleFavorite = useCallback(
@@ -275,6 +293,96 @@ export default function App() {
       toast(`清空记录失败：${errMessage(e)}`);
     }
   }, [applyLibrary, toast]);
+
+  const createPlaylist = useCallback(
+    async (name: string): Promise<boolean> => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.createPlaylist(name)));
+        toast(`已新建歌单「${name.trim()}」`);
+        return true;
+      } catch (e) {
+        toast(`新建歌单失败：${errMessage(e)}`);
+        return false;
+      }
+    },
+    [applyLibrary, toast]
+  );
+
+  const renamePlaylist = useCallback(
+    async (id: string, name: string): Promise<boolean> => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.renamePlaylist(id, name)));
+        return true;
+      } catch (e) {
+        toast(`重命名失败：${errMessage(e)}`);
+        return false;
+      }
+    },
+    [applyLibrary, toast]
+  );
+
+  const deletePlaylist = useCallback(
+    async (id: string) => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.deletePlaylist(id)));
+        toast("已删除歌单");
+      } catch (e) {
+        toast(`删除歌单失败：${errMessage(e)}`);
+      }
+    },
+    [applyLibrary, toast]
+  );
+
+  const addToPlaylist = useCallback(
+    async (playlistId: string, item: MusicItem) => {
+      const target = playlists.find((p) => p.id === playlistId);
+      const before = target?.items.length ?? 0;
+      try {
+        const lib = unwrap(await window.freetune.library.addToPlaylist(playlistId, item));
+        applyLibrary(lib);
+        const after = lib.playlists.find((p) => p.id === playlistId)?.items.length ?? before;
+        toast(after > before ? `已添加到歌单「${target?.name ?? ""}」` : `「${item.title}」已经在歌单里了`);
+      } catch (e) {
+        toast(`添加到歌单失败：${errMessage(e)}`);
+      }
+    },
+    [applyLibrary, playlists, toast]
+  );
+
+  const removeFromPlaylist = useCallback(
+    async (playlistId: string, item: MusicItem) => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.removeFromPlaylist(playlistId, item)));
+        toast("已从歌单移除");
+      } catch (e) {
+        toast(`移除失败：${errMessage(e)}`);
+      }
+    },
+    [applyLibrary, toast]
+  );
+
+  const pickLocal = useCallback(async () => {
+    try {
+      const lib = unwrap(await window.freetune.library.pickLocal());
+      if (!lib) return;
+      applyLibrary(lib);
+      toast(`本地音乐已更新（共 ${lib.localTracks.length} 首）`);
+    } catch (e) {
+      toast(`添加本地音乐失败：${errMessage(e)}`);
+    }
+  }, [applyLibrary, toast]);
+
+  const removeLocal = useCallback(
+    async (item: MusicItem) => {
+      try {
+        applyLibrary(unwrap(await window.freetune.library.removeLocal(item)));
+        toast("已从本地音乐移除");
+      } catch (e) {
+        toast(`移除失败：${errMessage(e)}`);
+      }
+    },
+    [applyLibrary, toast]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -395,8 +503,54 @@ export default function App() {
   repeatRef.current = repeat;
   volumeRef.current = volume;
 
+  const hlsRef = useRef<{ destroy: () => void } | null>(null);
+  const switchingSourceRef = useRef(false);
+
+  /** 在其它可搜索音源里找同名歌曲，用于「换个源试试」与失败自动回退 */
+  const findAltSource = useCallback(
+    async (item: MusicItem): Promise<{ item: MusicItem; pluginName: string } | null> => {
+      if (item.platform === "local") return null;
+      const query = `${item.title} ${item.artist}`.trim();
+      if (!query) return null;
+      const norm = (s: string) => s.toLowerCase().replace(/[\s\-_()（）·.,，、'"]/g, "");
+      const want = norm(item.title);
+      if (!want) return null;
+      const candidates = readyPlugins.filter((p) => p.platform !== item.platform && p.capabilities.includes("search"));
+      for (const p of candidates) {
+        try {
+          const res = unwrap(await window.freetune.plugins.search(p.platform, query, 1, "music"));
+          const list: MusicItem[] = Array.isArray(res)
+            ? (res as MusicItem[])
+            : Array.isArray((res as { data?: MusicItem[] })?.data)
+              ? ((res as { data: MusicItem[] }).data)
+              : [];
+          const hit = list.find((x) => x && norm(String(x.title ?? "")) === want);
+          if (hit) {
+            return {
+              pluginName: p.name,
+              item: {
+                ...hit,
+                platform: p.platform,
+                id: String(hit.id ?? `${p.platform}-${hit.rawId ?? hit.title}`),
+                title: String(hit.title ?? item.title),
+                artist: String(hit.artist ?? item.artist),
+                album: hit.album ?? item.album,
+                artwork: hit.artwork || item.artwork,
+                duration: Number(hit.duration) || item.duration,
+              },
+            };
+          }
+        } catch {
+          // 某个源搜索失败，继续试下一个
+        }
+      }
+      return null;
+    },
+    [readyPlugins]
+  );
+
   const playAt = useCallback(
-    async (list: MusicItem[], idx: number) => {
+    async (list: MusicItem[], idx: number, opts?: { autoSwitched?: boolean; retried?: boolean }) => {
       const item = list[idx];
       if (!item) return;
       setQueue(list);
@@ -404,14 +558,61 @@ export default function App() {
       setCurrentTime(0);
       setDuration(item.duration ?? 0);
       const token = ++playTokenRef.current;
+      const isLocal = item.platform === "local";
       try {
-        const src = unwrap(await window.freetune.plugins.mediaSource(item.platform, item, "high"));
-        if (token !== playTokenRef.current) return;
         const audio = audioRef.current;
         if (!audio) return;
-        if (!src?.url) throw new Error("没有拿到可播放的地址");
-        audio.src = src.url;
-        await audio.play();
+        const oldHls = hlsRef.current;
+        if (isLocal) {
+          oldHls?.destroy();
+          hlsRef.current = null;
+          const { url } = unwrap(await window.freetune.library.localUrl(item));
+          if (token !== playTokenRef.current) return;
+          audio.src = url;
+          await audio.play();
+        } else {
+          const src = unwrap(await window.freetune.plugins.mediaSource(item.platform, item, "high"));
+          if (token !== playTokenRef.current) return;
+          if (!src?.url) throw new Error("没有拿到可播放的地址");
+          if (/\.m3u8(\?|#|$)/i.test(src.url)) {
+            const { default: Hls } = await import("hls.js");
+            if (token !== playTokenRef.current) return;
+            if (Hls.isSupported()) {
+              oldHls?.destroy();
+              const hls = new Hls({ enableWorker: true });
+              hlsRef.current = hls;
+              hls.loadSource(src.url);
+              hls.attachMedia(audio);
+              await new Promise<void>((resolve, reject) => {
+                let settled = false;
+                hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                  if (!settled) {
+                    settled = true;
+                    resolve();
+                  }
+                });
+                hls.on(Hls.Events.ERROR, (_evt, data) => {
+                  if (data.fatal && !settled) {
+                    settled = true;
+                    reject(new Error(data.details || "HLS 加载失败"));
+                  }
+                });
+              });
+              if (token !== playTokenRef.current) return;
+              await audio.play();
+            } else {
+              oldHls?.destroy();
+              hlsRef.current = null;
+              audio.src = src.url;
+              await audio.play();
+            }
+          } else {
+            oldHls?.destroy();
+            hlsRef.current = null;
+            audio.src = cacheAudioUrl(src.url);
+            await audio.play();
+          }
+        }
         if (token !== playTokenRef.current) return;
         void window.freetune.library
           .addHistory(item)
@@ -425,17 +626,67 @@ export default function App() {
       } catch (e) {
         if (token !== playTokenRef.current) return;
         setPlaying(false);
-        if (e instanceof ApiError && (e.code === "AUTH_REQUIRED" || e.code === "AUTH_EXPIRED")) {
-          toast("这首歌需要会员或登录，换一首免费的歌试试");
-        } else if (e instanceof ApiError && e.code === "NOT_FOUND") {
-          toast("这首歌暂时没有可用音源，换一首试试");
-        } else {
+        if (!(e instanceof ApiError)) {
           toast(`播放失败：${errMessage(e)}`);
+          return;
         }
+        const known: readonly HubErrorCode[] = ["AUTH_REQUIRED", "AUTH_EXPIRED", "NOT_FOUND", "RATE_LIMITED", "PLUGIN_ERROR"];
+        const code: HubErrorCode = known.includes(e.code as HubErrorCode) ? (e.code as HubErrorCode) : "UNKNOWN";
+        const decision = decideAfterError({ code, cooldownMs: 0 });
+        if (code === "AUTH_REQUIRED" || code === "AUTH_EXPIRED") {
+          toast("这首歌需要会员或登录，换一首免费的歌试试");
+          return;
+        }
+        if (decision.kind === "cooldown" && !opts?.retried) {
+          toast("音源限流了，稍等一下再试");
+          await new Promise((r) => window.setTimeout(r, decision.waitMs));
+          if (token !== playTokenRef.current) return;
+          void playAtRef.current(list, idx, { ...opts, retried: true });
+          return;
+        }
+        if (decision.kind === "next") {
+          if (!isLocal && !opts?.autoSwitched) {
+            const alt = await findAltSource(item);
+            if (token !== playTokenRef.current) return;
+            if (alt) {
+              const replaced = list.map((x, i) => (i === idx ? alt.item : x));
+              toast(`已自动换源：${alt.pluginName}`);
+              void playAtRef.current(replaced, idx, { autoSwitched: true });
+              return;
+            }
+          }
+          toast("这首歌暂时没有可用音源，换一首试试");
+          return;
+        }
+        toast(`播放失败：${errMessage(e)}`);
       }
     },
-    [applyLibrary, toast]
+    [applyLibrary, findAltSource, toast]
   );
+
+  /** 「换个源试试」：手动在其它可搜索音源里找同名歌并替换队列中的当前项 */
+  const handleSwitchSource = useCallback(async () => {
+    if (switchingSourceRef.current) return;
+    const list = queueRef.current;
+    const idx = indexRef.current;
+    const item = idx >= 0 ? list[idx] : null;
+    if (!item || item.platform === "local") return;
+    switchingSourceRef.current = true;
+    setSwitchingSource(true);
+    try {
+      const alt = await findAltSource(item);
+      if (!alt) {
+        toast("没找到其他音源，先听这首");
+        return;
+      }
+      const replaced = list.map((x, i) => (i === idx ? alt.item : x));
+      toast(`已换源：${alt.pluginName}`);
+      await playAt(replaced, idx, { autoSwitched: true });
+    } finally {
+      switchingSourceRef.current = false;
+      setSwitchingSource(false);
+    }
+  }, [findAltSource, playAt, toast]);
 
   const playAtRef = useRef(playAt);
   playAtRef.current = playAt;
@@ -494,6 +745,8 @@ export default function App() {
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("error", onError);
     return () => {
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -548,6 +801,21 @@ export default function App() {
     setCurrentTime(sec);
   }, []);
 
+  // 托盘菜单与全局快捷键（主进程广播 ft:app:action）
+  const actionRef = useRef<{ toggle: () => void; prev: () => void; next: () => void }>({
+    toggle: () => {},
+    prev: () => {},
+    next: () => {},
+  });
+  actionRef.current = { toggle: togglePlay, prev: () => step(-1), next: () => step(1) };
+  useEffect(() => {
+    return window.freetune.app.onAction((action) => {
+      if (action === "toggle-play") actionRef.current.toggle();
+      else if (action === "prev") actionRef.current.prev();
+      else if (action === "next") actionRef.current.next();
+    });
+  }, []);
+
   // ---- 歌词与抽屉 ----
   const [lyricOpen, setLyricOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -556,6 +824,8 @@ export default function App() {
   const [lyricLoading, setLyricLoading] = useState(false);
   const [lyricError, setLyricError] = useState<string | null>(null);
   const [lyricLines, setLyricLines] = useState<LyricLine[]>([]);
+  const [lyricTrans, setLyricTrans] = useState<LyricLine[]>([]);
+  const [switchingSource, setSwitchingSource] = useState(false);
 
   const toggleLyric = useCallback(() => {
     setLyricOpen((v) => !v);
@@ -715,17 +985,30 @@ export default function App() {
   useEffect(() => {
     if (!currentItem) {
       setLyricLines([]);
+      setLyricTrans([]);
+      setLyricError(null);
+      setLyricLoading(false);
+      return;
+    }
+    if (currentItem.platform === "local") {
+      setLyricLines([]);
+      setLyricTrans([]);
+      setLyricError(null);
+      setLyricLoading(false);
       return;
     }
     let cancelled = false;
     setLyricLoading(true);
     setLyricError(null);
     setLyricLines([]);
+    setLyricTrans([]);
     void (async () => {
       try {
         const res = unwrap(await window.freetune.plugins.lyric(currentItem.platform, currentItem));
         if (cancelled) return;
-        setLyricLines(parseLrc(res?.rawLrc ?? ""));
+        const { lines, trans } = normalizeLyric(res?.rawLrc, res?.translation);
+        setLyricLines(lines);
+        setLyricTrans(trans);
       } catch (e) {
         if (!cancelled) setLyricError(errMessage(e));
       } finally {
@@ -769,7 +1052,20 @@ export default function App() {
     if (list.length) void playAt(list, 0);
   };
 
+  const switchSourceHandler =
+    currentItem && currentItem.platform !== "local" ? () => void handleSwitchSource() : undefined;
+  const menuApi = {
+    favoriteKeys,
+    playlists: playlists.map((p) => ({ id: p.id, name: p.name })),
+    canMv: (it: MusicItem) => pluginHas(plugins, it.platform, "mv"),
+    onPlayItem: (it: MusicItem) => playFromList(it, [it]),
+    onToggleFavorite: (it: MusicItem) => void toggleFavorite(it),
+    onOpenMv: (it: MusicItem) => openMv({ platform: it.platform, item: it }),
+    onAddToPlaylist: (playlistId: string, it: MusicItem) => void addToPlaylist(playlistId, it),
+  };
+
   return (
+    <SongMenuProvider api={menuApi}>
     <div
       className="app"
       data-scheme={skin?.scheme ?? "light"}
@@ -822,14 +1118,23 @@ export default function App() {
             <LibraryPage
               favorites={favorites}
               history={history}
+              playlists={playlists}
+              localTracks={localTracks}
               activeItemId={currentItem?.id}
               favoriteKeys={favoriteKeys}
               onPlay={playFromList}
+              onPlayList={playList}
               onToggleFavorite={(item) => void toggleFavorite(item)}
               onOpenMv={(item) => {
                 if (pluginHas(plugins, item.platform, "mv")) openMv({ platform: item.platform, item });
               }}
               onClearHistory={() => void clearHistory()}
+              onCreatePlaylist={createPlaylist}
+              onRenamePlaylist={renamePlaylist}
+              onDeletePlaylist={(id) => void deletePlaylist(id)}
+              onRemoveFromPlaylist={(id, item) => void removeFromPlaylist(id, item)}
+              onPickLocal={() => void pickLocal()}
+              onRemoveLocal={(item) => void removeLocal(item)}
             />
           ) : view === "plugins" ? (
             <PluginCenterPage
@@ -916,6 +1221,8 @@ export default function App() {
         error={lyricError}
         lines={lyricLines}
         currentTime={currentTime}
+        switchingSource={switchingSource}
+        onSwitchSource={switchSourceHandler}
         onClose={() => setLyricOpen(false)}
         onSeek={seek}
       />
@@ -953,6 +1260,9 @@ export default function App() {
           lyricLoading={lyricLoading}
           lyricError={lyricError}
           lyricLines={lyricLines}
+          lyricTrans={lyricTrans}
+          switchingSource={switchingSource}
+          onSwitchSource={switchSourceHandler}
           queueOpen={queueOpen}
           commentsOpen={commentOpen}
           canComment={canComment}
@@ -999,5 +1309,6 @@ export default function App() {
 
       <Toasts items={toasts} />
     </div>
+    </SongMenuProvider>
   );
 }

@@ -238,7 +238,10 @@ function WeatherPopover({
           <p className="form-hint">没找到这个地方，换个说法试试</p>
         ))}
 
-      <div className="weather-updated">{updatedLabel} · 数据来自 Open-Meteo</div>
+      <div className="weather-updated">
+        {updatedLabel}
+        {weather.stale ? " · 离线缓存" : ""} · 数据来自 Open-Meteo
+      </div>
     </div>
   );
 }

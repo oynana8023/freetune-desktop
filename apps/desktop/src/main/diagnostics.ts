@@ -7,6 +7,7 @@ import { getLibrary } from "./library";
 import { listCredentialPlatforms } from "./credentials";
 import { listSkins } from "./skins";
 import { getStatsTotals } from "./stats";
+import { getCacheStats } from "./media";
 import { writeZip, type ZipEntry } from "./zip";
 import type { AppInfo, DiagResult, PluginMeta } from "../shared/types";
 
@@ -59,6 +60,19 @@ function pruneDiag(dir: string, keep: number): void {
   }
 }
 
+let bootMs: number | undefined;
+export function setBootMs(ms: number): void {
+  bootMs = ms;
+}
+
+function memoryMB(): number {
+  try {
+    return Math.round(app.getAppMetrics().reduce((sum, m) => sum + (m.memory?.workingSetSize ?? 0), 0) / 1024);
+  } catch {
+    return 0;
+  }
+}
+
 export function getAppInfo(): AppInfo {
   const dataDir = app.getPath("userData");
   return {
@@ -72,6 +86,8 @@ export function getAppInfo(): AppInfo {
     electron: process.versions.electron ?? "",
     chrome: process.versions.chrome ?? "",
     node: process.versions.node ?? "",
+    bootMs,
+    memoryMB: memoryMB(),
   };
 }
 
@@ -103,7 +119,10 @@ export function exportDiagnostics(metas: PluginMeta[], manifestVersion: string):
       locale: app.getLocale(),
       dataDir,
       logsDir,
+      bootMs: bootMs ?? null,
+      memoryMB: memoryMB(),
     },
+    cache: getCacheStats(),
     settings: {
       locationConsent: settings.locationConsent,
       city: settings.city,

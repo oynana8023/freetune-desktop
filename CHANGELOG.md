@@ -1,5 +1,46 @@
 # 更新日志
 
+## 0.3.0 · 「落地」
+
+### 新增
+
+- **自定义歌单**：音乐库新增「我的歌单」页签，可新建 / 重命名 / 两次确认删除；右键或「…」菜单「添加到歌单」把任意歌曲加入歌单；歌单详情支持整单播放、单曲移除。数据持久化在本机 `library.json`。
+- **本地音乐**：音乐库新增「本地音乐」页签，可添加本机音频文件（mp3 / flac / wav / m4a / aac / ogg / opus），经自定义协议 `ft-media://local` 播放（支持 Range 定位），仅允许读取已加入音乐库的路径，其余路径返回 403。本地曲目不请求歌词。
+- **歌曲右键 /「…」菜单（L5）**：播放、收藏、播放 MV（音源支持时）、添加到歌单（二级菜单，无歌单给出引导文案）、从本地音乐 / 歌单移除等扩展项；锚定点击点缩放出现，Esc / 点外 / 滚动关闭。
+- **歌词兜底与译文**：
+  - 解析层抽出纯函数 `normalizeLyric`：单句纯音乐（含「纯音乐 / instrumental / 没有填词」）统一显示「纯音乐，请欣赏」且不请求译文。
+  - 歌词加载中显示骨架占位行；无歌词或加载失败给出空态及「换个源试试」按钮，一键在其它已启用音源中匹配同曲并切换。
+  - 译文行：音源返回 `translation` 时按 0.8s 容差对齐到主歌词行，随歌词页显示，可在歌词页开关。
+  - 播放失败自动回退：按 `@freetune/hub` 的 `decideAfterError` 决策（鉴权错误提示需会员/登录；限流等待后重试一次；其它错误自动换源重播）。
+- **hls.js 播放**：音源返回 `.m3u8` 时按需加载 `hls.js` 播放，其它源不受影响。
+- **进度条微交互**：悬停进度条时轨道 4px → 6px、圆点显现并显示时间气泡；拖动中带 `is-drag` 状态，松手定位生效；保留方向键 ±5s 键盘操作。
+- **音频 / 封面本地缓存**：在线音频经 `ft-media://audio` 透传，Range 请求直接透传不落盘，完整拉取后写入 `userData/cache/audio`（上限 512MB，超限按最久未用清理）；封面经 `ft-cover://img` 缓存到 `userData/cache/covers`（上限 128MB，单张 ≤8MB）；设置页可查看缓存统计。
+- **天气离线缓存**：天气按城市缓存到 `userData/weather-cache.json`，30 分钟内直接读缓存；过期后联网刷新，失败时回退旧缓存并在天气详情标注「离线缓存 · 更新于 HH:mm」；应用运行中每 30 分钟自动刷新一次。
+- **托盘与全局快捷键**：关闭窗口最小化到托盘；全局快捷键 `Ctrl+Alt+Space` 播放/暂停、`Ctrl+Alt+M` 显示主窗口；托盘菜单与快捷键动作通过 `ft:app:action` 广播到渲染进程。
+- **日志轮转与冷启动观测**：主日志 `main.jsonl` 超过 2MB 轮转保留 3 份；启动时记录主窗口就绪耗时，应用信息 IPC 暴露启动耗时与内存占用。
+- **工程化**：
+  - 列表虚拟化：长列表行启用 `content-visibility: auto` 降低长列表渲染成本。
+  - ESLint 9 扁平配置（`npm run lint`，TS + React Hooks + Node 规则）。
+  - 端到端冒烟套件移入仓库 `apps/desktop/e2e`（`npm run e2e` 跑全量 p1/p1b/p2/p3/p4，可传脚本名只跑子集；截图与夹具落 `.e2e-tmp`，可用 `FT_E2E_DIR` / `FT_E2E_SHOTS` 覆盖）。
+  - CI（`.github/workflows/build-windows.yml`）新增 `main` 分支触发、`npm run lint` 步骤与非标签运行时的 p4 离线冒烟（失败时上传截图 artifact）；`v*` 标签仍自动发布 Release。
+
+### 验证（本机 Windows 10，开发态）
+
+- 单元测试：桌面端 18 项（新增歌词解析 / 译文对齐 / 纯音乐归一化，`apps/desktop/test/lrc.test.mjs`），`@freetune/hub` 15 项，全部通过。
+- 静态检查：`npm run typecheck` 通过；`npm run lint` 0 错误（2 条既有 warning，`DeskLyrics.tsx` 的 `useMemo` 依赖提示）。
+- 构建：`npm run build` 通过（hls.js 独立懒加载 chunk，不进入首屏包）。
+- 端到端：`npm run e2e` 全量 p1 / p1b / p2 / p3 / p4 通过。p4 覆盖：天气缓存命中与过期刷新、5 个音乐库页签、本地 WAV 播放与拖动定位、时间气泡与圆点、右键菜单与二级菜单、歌单新建/添加/详情/移除/重命名/两次确认删除及落盘、本地音频 Range 206 / 整段 200 / 越权 403、在线音频 Range 透传不落缓存与完整拉取落缓存、封面缓存、缓存统计、托盘与快捷键日志、日志大小上限、无渲染进程异常。
+- 实测采样（开发态 + Playwright 启动）：主窗口就绪约 0.4–1.1s，进程内存约 480MB。
+
+### 有意保留 / 未落地
+
+- **存储**：仍用 JSON 文件原子写入（`library.json` / `settings.json` / `stats.json` / `weather-cache.json`），未引入 SQLite / better-sqlite3（原生模块在 Electron 打包与 CI 下的 ABI 风险大于收益）。
+- **IPC 校验**：未引入 zod 级 schema 校验；IPC 仍经 `safeHandle` 统一返回 `{ok,data}|{ok,error}`。
+- **包结构**：仍为 npm workspaces，未拆分独立 `packages/skin-schema`；未迁移 pnpm。
+- **音频能力**：未做 WebAudio 频谱可视化与 mpv 桥接。
+- **在线皮肤广场**：设计阶段即延后，本期不做。
+- **无法本机验证**：NSIS 打包态自动更新与 GitHub Releases 发布需打 `v0.3.0` 标签后在 Actions 实测；真实微信/酷狗扫码登录、操作系统原生文件对话框、系统定位与从资源管理器拖入 `.fskin` 依赖真机交互；天气断网回退分支在联网环境下走的是「过期后联网刷新」分支，离线分支代码有覆盖但未在断网环境实测。
+
 ## 0.2.0 · P3「温度」
 
 ### 新增

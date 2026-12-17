@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Disc3, ListMusic, Play, Trophy, User } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
+import { coverSrc } from "../media";
 import { SongRow } from "../components/SongRow";
 import { MediaCard } from "../components/MediaCard";
 import {
@@ -239,7 +240,7 @@ export function DetailPage({
 
       <header className="detail-hero">
         <span className={`detail-cover${kind === "artist" ? " is-artist" : ""}`} aria-hidden>
-          {cover ? <img src={cover} alt="" /> : <Fallback size={28} strokeWidth={1.5} />}
+          {cover ? <img src={coverSrc(cover)} alt="" /> : <Fallback size={28} strokeWidth={1.5} />}
         </span>
         <div className="detail-info">
           <p className="detail-kicker">

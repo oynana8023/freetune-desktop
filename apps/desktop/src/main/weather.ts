@@ -1,5 +1,59 @@
+import { app } from "electron";
+import fs from "node:fs";
+import path from "node:path";
 import type { City, WeatherDay, WeatherNow } from "../shared/types";
 import { DEFAULT_CITY } from "../shared/defaults";
+
+/* 天气缓存：30 分钟内直接用缓存；网络失败时回退到上次缓存并标记 stale */
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
+function cacheFile(): string {
+  return path.join(app.getPath("userData"), "weather-cache.json");
+}
+
+function cityKey(city: City): string {
+  return `${city.latitude.toFixed(2)},${city.longitude.toFixed(2)}`;
+}
+
+function readCache(): Record<string, WeatherNow> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(cacheFile(), "utf8")) as Record<string, WeatherNow>;
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCache(all: Record<string, WeatherNow>): void {
+  try {
+    const file = cacheFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(all), "utf8");
+    fs.renameSync(tmp, file);
+  } catch {
+    // 缓存写失败不影响本次返回
+  }
+}
+
+/** 30 分钟缓存 + 离线回退：有新鲜缓存直接返回；否则请求 Open-Meteo，失败时返回旧缓存并置 stale */
+export async function fetchWeather(city: City): Promise<WeatherNow> {
+  const key = cityKey(city);
+  const cached = readCache()[key];
+  const fresh = cached && Date.now() - cached.updatedAt < CACHE_TTL_MS;
+  if (fresh && !cached.stale) return cached;
+  try {
+    const data = await fetchWeatherRemote(city);
+    const all = readCache();
+    all[key] = data;
+    writeCache(all);
+    return data;
+  } catch (e) {
+    if (cached) return { ...cached, stale: true };
+    throw e;
+  }
+}
 
 const CHONGQING: City = DEFAULT_CITY;
 
@@ -85,7 +139,7 @@ interface ForecastResponse {
   };
 }
 
-export async function fetchWeather(city: City): Promise<WeatherNow> {
+async function fetchWeatherRemote(city: City): Promise<WeatherNow> {
   const params = new URLSearchParams({
     latitude: String(city.latitude),
     longitude: String(city.longitude),

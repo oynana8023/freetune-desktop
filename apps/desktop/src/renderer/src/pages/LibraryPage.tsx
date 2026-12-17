@@ -1,33 +1,101 @@
-import { useState } from "react";
-import type { MusicItem } from "../../../shared/types";
+import { useState, type FormEvent } from "react";
+import { ArrowLeft, FolderPlus, Play, Trash2 } from "lucide-react";
+import type { MusicItem, Playlist } from "../../../shared/types";
 import { SongRow } from "../components/SongRow";
 import { ReportPanel } from "../components/ReportPanel";
 
 interface Props {
   favorites: MusicItem[];
   history: MusicItem[];
+  playlists: Playlist[];
+  localTracks: MusicItem[];
   activeItemId?: string;
   favoriteKeys: Set<string>;
   onPlay: (item: MusicItem, list: MusicItem[]) => void;
+  onPlayList: (list: MusicItem[]) => void;
   onToggleFavorite: (item: MusicItem) => void;
   onOpenMv?: (item: MusicItem) => void;
   onClearHistory: () => void;
+  onCreatePlaylist: (name: string) => Promise<boolean>;
+  onRenamePlaylist: (id: string, name: string) => Promise<boolean>;
+  onDeletePlaylist: (id: string) => void;
+  onRemoveFromPlaylist: (id: string, item: MusicItem) => void;
+  onPickLocal: () => void;
+  onRemoveLocal: (item: MusicItem) => void;
 }
 
-type Tab = "fav" | "history" | "report";
+type Tab = "fav" | "history" | "local" | "playlists" | "report";
 
 export function LibraryPage({
   favorites,
   history,
+  playlists,
+  localTracks,
   activeItemId,
   favoriteKeys,
   onPlay,
+  onPlayList,
   onToggleFavorite,
   onOpenMv,
   onClearHistory,
+  onCreatePlaylist,
+  onRenamePlaylist,
+  onDeletePlaylist,
+  onRemoveFromPlaylist,
+  onPickLocal,
+  onRemoveLocal,
 }: Props) {
   const [tab, setTab] = useState<Tab>("fav");
-  const list = tab === "fav" ? favorites : history;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const selected = selectedId ? playlists.find((p) => p.id === selectedId) ?? null : null;
+  const list = tab === "fav" ? favorites : tab === "history" ? history : localTracks;
+
+  const submitCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name) return;
+    setCreating(true);
+    setCreateErr(null);
+    const ok = await onCreatePlaylist(name);
+    setCreating(false);
+    if (ok) setNewName("");
+  };
+
+  const submitRename = async (e: FormEvent, id: string) => {
+    e.preventDefault();
+    const name = editName.trim();
+    if (!name) return;
+    const ok = await onRenamePlaylist(id, name);
+    if (ok) {
+      setEditingId(null);
+      setEditName("");
+    }
+  };
+
+  const renderSongList = (items: MusicItem[], extrasFor?: (item: MusicItem) => { label: string; danger?: boolean; onClick: () => void }[]) => (
+    <div className="song-list">
+      {items.map((item, i) => (
+        <SongRow
+          key={`${item.platform}-${item.id}-${i}`}
+          item={item}
+          index={i}
+          active={item.id === activeItemId}
+          favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
+          onPlay={() => onPlay(item, items)}
+          onToggleFavorite={() => onToggleFavorite(item)}
+          onOpenMv={onOpenMv ? () => onOpenMv(item) : undefined}
+          menuExtras={extrasFor ? extrasFor(item) : undefined}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div className="page library-page">
@@ -55,6 +123,27 @@ export function LibraryPage({
           <button
             type="button"
             role="tab"
+            aria-selected={tab === "local"}
+            className={`lib-tab${tab === "local" ? " is-active" : ""}`}
+            onClick={() => setTab("local")}
+          >
+            本地音乐 <span className="num">{localTracks.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "playlists"}
+            className={`lib-tab${tab === "playlists" ? " is-active" : ""}`}
+            onClick={() => {
+              setTab("playlists");
+              setSelectedId(null);
+            }}
+          >
+            我的歌单 <span className="num">{playlists.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === "report"}
             className={`lib-tab${tab === "report" ? " is-active" : ""}`}
             onClick={() => setTab("report")}
@@ -67,33 +156,173 @@ export function LibraryPage({
             清空记录
           </button>
         )}
+        {tab === "local" && (
+          <button type="button" className="btn-quiet lib-clear" onClick={onPickLocal}>
+            <FolderPlus size={14} strokeWidth={1.5} aria-hidden />
+            添加本地音乐
+          </button>
+        )}
       </header>
 
       {tab === "report" ? (
         <ReportPanel />
+      ) : tab === "playlists" ? (
+        selected ? (
+          <div className="playlist-detail">
+            <div className="playlist-detail-head">
+              <button type="button" className="btn-quiet" onClick={() => setSelectedId(null)}>
+                <ArrowLeft size={14} strokeWidth={1.5} aria-hidden />
+                返回歌单
+              </button>
+              <div className="playlist-detail-title">
+                <h2 className="playlist-name">{selected.name}</h2>
+                <span className="playlist-count num">{selected.items.length} 首</span>
+              </div>
+              <button
+                type="button"
+                className="btn-quiet"
+                disabled={!selected.items.length}
+                onClick={() => onPlayList(selected.items)}
+              >
+                <Play size={14} strokeWidth={1.5} fill="currentColor" aria-hidden />
+                播放全部
+              </button>
+            </div>
+            {selected.items.length === 0 ? (
+              <div className="search-state">
+                <p>歌单还是空的。在任意歌曲上点右键或「…」，选「添加到歌单」就能放进来。</p>
+              </div>
+            ) : (
+              renderSongList(selected.items, (item) => [
+                { label: "从歌单移除", danger: true, onClick: () => onRemoveFromPlaylist(selected.id, item) },
+              ])
+            )}
+          </div>
+        ) : (
+          <div className="playlists-view">
+            <form className="playlist-create" onSubmit={submitCreate}>
+              <input
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="新歌单名字，比如 通勤路上"
+                aria-label="新歌单名字"
+                maxLength={40}
+              />
+              <button type="submit" className="btn-quiet" disabled={creating || !newName.trim()}>
+                <FolderPlus size={14} strokeWidth={1.5} aria-hidden />
+                {creating ? "创建中" : "新建歌单"}
+              </button>
+            </form>
+            {createErr && <p className="form-error">{createErr}</p>}
+            {playlists.length === 0 ? (
+              <div className="search-state">
+                <p>还没有歌单。在上面起个名字，把喜欢的歌归到一起。</p>
+              </div>
+            ) : (
+              <ul className="playlist-list">
+                {playlists.map((p) => {
+                  const editing = editingId === p.id;
+                  const confirming = confirmDeleteId === p.id;
+                  return (
+                    <li key={p.id} className="playlist-item">
+                      <div className="playlist-item-main">
+                        {editing ? (
+                          <form className="playlist-rename" onSubmit={(e) => submitRename(e, p.id)}>
+                            <input
+                              value={editName}
+                              onChange={(e) => setEditName(e.target.value)}
+                              aria-label={`重命名歌单 ${p.name}`}
+                              maxLength={40}
+                              autoFocus
+                            />
+                            <button type="submit" className="btn-quiet" disabled={!editName.trim()}>
+                              保存
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-quiet"
+                              onClick={() => {
+                                setEditingId(null);
+                                setEditName("");
+                              }}
+                            >
+                              取消
+                            </button>
+                          </form>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="playlist-open"
+                              onClick={() => setSelectedId(p.id)}
+                              aria-label={`打开歌单 ${p.name}`}
+                            >
+                              <span className="playlist-name">{p.name}</span>
+                              <span className="playlist-count num">{p.items.length} 首</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <div className="playlist-item-acts">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          disabled={!p.items.length}
+                          onClick={() => onPlayList(p.items)}
+                          aria-label={`播放歌单 ${p.name}`}
+                        >
+                          <Play size={15} strokeWidth={1.5} fill="currentColor" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-quiet"
+                          onClick={() => {
+                            setEditingId(p.id);
+                            setEditName(p.name);
+                            setConfirmDeleteId(null);
+                          }}
+                        >
+                          重命名
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn-quiet settings-danger${confirming ? " is-confirming" : ""}`}
+                          onClick={() => {
+                            if (confirming) {
+                              onDeletePlaylist(p.id);
+                              setConfirmDeleteId(null);
+                            } else {
+                              setConfirmDeleteId(p.id);
+                            }
+                          }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.5} aria-hidden />
+                          {confirming ? "再点一次确认" : "删除"}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )
       ) : list.length === 0 ? (
         <div className="search-state">
           <p>
             {tab === "fav"
               ? "还没有收藏的歌。播放条、舞台或歌曲行上的小心心，点一下就会出现在这里。"
-              : "最近还没有听歌记录。去搜一首，点开就能听。"}
+              : tab === "local"
+                ? "还没有本地音乐。点右上角「添加本地音乐」，选几首电脑里的 mp3 / flac / wav 就能离线播放。"
+                : "最近还没有听歌记录。去搜一首，点开就能听。"}
           </p>
         </div>
+      ) : tab === "local" ? (
+        renderSongList(localTracks, (item) => [
+          { label: "从本地音乐移除", danger: true, onClick: () => onRemoveLocal(item) },
+        ])
       ) : (
-        <div className="song-list">
-          {list.map((item, i) => (
-            <SongRow
-              key={`${item.platform}-${item.id}-${i}`}
-              item={item}
-              index={i}
-              active={item.id === activeItemId}
-              favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
-              onPlay={() => onPlay(item, list)}
-              onToggleFavorite={() => onToggleFavorite(item)}
-              onOpenMv={onOpenMv ? () => onOpenMv(item) : undefined}
-            />
-          ))}
-        </div>
+        renderSongList(list)
       )}
     </div>
   );

@@ -1,6 +1,9 @@
-import { Heart, Music2, Play } from "lucide-react";
+import { Heart, MoreHorizontal, Music2, Play } from "lucide-react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
+import { coverSrc } from "../media";
+import { useSongMenu, type SongMenuExtra } from "./SongMenu";
 
 interface Props {
   item: MusicItem;
@@ -13,6 +16,8 @@ interface Props {
   onOpenMv?: () => void;
   onPlay: () => void;
   onToggleFavorite?: () => void;
+  /** 右键 /「…」菜单里追加的操作（如 从歌单移除） */
+  menuExtras?: SongMenuExtra[];
 }
 
 export function SongRow({
@@ -24,7 +29,16 @@ export function SongRow({
   onOpenMv,
   onPlay,
   onToggleFavorite,
+  menuExtras,
 }: Props) {
+  const menu = useSongMenu();
+
+  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!menu) return;
+    e.preventDefault();
+    menu.open(item, e.clientX, e.clientY, menuExtras);
+  };
+
   return (
     <div
       className={`song-row${active ? " is-active" : ""}`}
@@ -33,6 +47,7 @@ export function SongRow({
       aria-current={active ? "true" : undefined}
       aria-label={`播放 ${item.title} - ${item.artist}`}
       onClick={onPlay}
+      onContextMenu={onContextMenu}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -47,7 +62,7 @@ export function SongRow({
         </span>
       )}
       <span className="song-cover" aria-hidden>
-        {item.artwork ? <img src={item.artwork} alt="" loading="lazy" /> : <Music2 size={16} strokeWidth={1.5} />}
+        {item.artwork ? <img src={coverSrc(item.artwork)} alt="" loading="lazy" /> : <Music2 size={16} strokeWidth={1.5} />}
       </span>
       <span className="song-main">
         <span className="song-title">{item.title}</span>
@@ -90,6 +105,24 @@ export function SongRow({
             onKeyDown={(e) => e.stopPropagation()}
           >
             MV
+          </button>
+        )}
+      </span>
+      <span className="song-more">
+        {menu && (
+          <button
+            type="button"
+            className="icon-btn song-more-btn"
+            aria-label={`更多操作 ${item.title}`}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              menu.open(item, Math.max(8, r.right - 184), r.bottom + 4, menuExtras);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <MoreHorizontal size={16} strokeWidth={1.5} />
           </button>
         )}
       </span>

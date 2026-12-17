@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
+import { coverSrc } from "../media";
 import { SeekBar } from "./SeekBar";
 
 interface Props {
@@ -76,7 +77,7 @@ export function MiniPlayer(props: Props) {
         }}
       >
         <span className="player-cover" aria-hidden>
-          {item?.artwork ? <img src={item.artwork} alt="" /> : <Music2 size={18} strokeWidth={1.5} />}
+          {item?.artwork ? <img src={coverSrc(item.artwork)} alt="" /> : <Music2 size={18} strokeWidth={1.5} />}
         </span>
         <span className="player-meta">
           <span className="player-title">{item ? item.title : "还没有在播放的歌"}</span>

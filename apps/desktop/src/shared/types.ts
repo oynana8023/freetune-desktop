@@ -58,6 +58,8 @@ export interface WeatherNow {
   sunset: string;
   days: WeatherDay[];
   updatedAt: number;
+  /** 网络不可用时回退到本地缓存 */
+  stale?: boolean;
 }
 
 export interface PluginMeta {
@@ -215,11 +217,22 @@ export interface MediaSource {
 
 export interface LyricResult {
   rawLrc?: string;
+  /** 插件提供的翻译 LRC（ne / qq 等支持） */
+  translation?: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  createdAt: number;
+  items: MusicItem[];
 }
 
 export interface LibraryData {
   favorites: MusicItem[];
   history: MusicItem[];
+  playlists: Playlist[];
+  localTracks: MusicItem[];
 }
 
 /* ---------- 皮肤包（skin.json 纯数据） ---------- */
@@ -396,6 +409,8 @@ export interface AppInfo {
   electron: string;
   chrome: string;
   node: string;
+  bootMs?: number;
+  memoryMB?: number;
 }
 
 export interface DiagResult {

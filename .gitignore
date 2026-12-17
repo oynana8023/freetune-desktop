@@ -2,6 +2,8 @@ node_modules/
 out/
 dist/
 .userdata/
+.e2e-tmp/
+e2e-shots/
 *.log
 .DS_Store
 .env

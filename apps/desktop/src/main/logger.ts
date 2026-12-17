@@ -2,20 +2,85 @@ import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 
-let stream: fs.WriteStream | null = null;
+/* 结构化 JSONL 日志：单文件超过 2MB 轮转，保留最近 3 份历史 */
 
-export function initLogger(): void {
+const MAX_BYTES = 2 * 1024 * 1024;
+const KEEP = 3;
+let stream: fs.WriteStream | null = null;
+let bytes = 0;
+
+function logDir(): string {
+  return path.join(app.getPath("userData"), "logs");
+}
+
+function logFile(): string {
+  return path.join(logDir(), "main.jsonl");
+}
+
+function open(): void {
   try {
-    const dir = path.join(app.getPath("userData"), "logs");
-    fs.mkdirSync(dir, { recursive: true });
-    stream = fs.createWriteStream(path.join(dir, "main.jsonl"), { flags: "a" });
+    fs.mkdirSync(logDir(), { recursive: true });
+    stream = fs.createWriteStream(logFile(), { flags: "a" });
+    bytes = fs.statSync(logFile()).size;
   } catch {
     stream = null;
+    bytes = 0;
+  }
+}
+
+function rotate(): void {
+  try {
+    if (stream) {
+      stream.end();
+      stream = null;
+    }
+  } catch {
+    // 忽略关闭失败
+  }
+  const file = logFile();
+  for (let i = KEEP; i >= 1; i -= 1) {
+    const from = i === 1 ? file : `${file}.${i - 1}`;
+    const to = `${file}.${i}`;
+    try {
+      if (!fs.existsSync(from)) continue;
+      if (i === KEEP) fs.rmSync(to, { force: true });
+      fs.renameSync(from, to);
+    } catch {
+      // 单个历史文件轮转失败不影响继续写
+    }
+  }
+  bytes = 0;
+  open();
+}
+
+export function initLogger(): void {
+  open();
+  try {
+    if (fs.statSync(logFile()).size > MAX_BYTES) rotate();
+  } catch {
+    // 文件不存在则从零开始
+  }
+  // 启动时清理超出保留份数的历史日志（例如手动复制的文件）
+  try {
+    const dir = logDir();
+    const olds = fs
+      .readdirSync(dir)
+      .filter((n) => /^main\.jsonl\.\d+$/.test(n))
+      .sort((a, b) => Number(a.split(".").pop()) - Number(b.split(".").pop()));
+    while (olds.length > KEEP) {
+      const n = olds.shift();
+      if (n) fs.rmSync(path.join(dir, n), { force: true });
+    }
+  } catch {
+    // 忽略清理失败
   }
 }
 
 export function log(scope: string, msg: string, extra?: unknown): void {
   const line = JSON.stringify({ t: new Date().toISOString(), scope, msg, ...(extra === undefined ? {} : { extra }) });
-  stream?.write(`${line}\n`);
+  const text = `${line}\n`;
+  stream?.write(text);
   console.log(`[${scope}] ${msg}`);
+  bytes += Buffer.byteLength(text, "utf8");
+  if (bytes > MAX_BYTES) rotate();
 }

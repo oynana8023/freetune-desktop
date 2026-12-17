@@ -19,8 +19,9 @@ import {
   Volume2,
 } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
-import type { LyricLine } from "../lrc";
+import { alignTranslations, type LyricLine } from "../lrc";
 import { fmtTime } from "../format";
+import { coverSrc } from "../media";
 import { SeekBar } from "./SeekBar";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -40,6 +41,8 @@ interface Props {
   lyricLoading: boolean;
   lyricError: string | null;
   lyricLines: LyricLine[];
+  lyricTrans: LyricLine[];
+  switchingSource?: boolean;
   queueOpen: boolean;
   desktopLyricsOpen: boolean;
   commentsOpen: boolean;
@@ -57,6 +60,7 @@ interface Props {
   onToggleQueue: () => void;
   onToggleComments: () => void;
   onToggleDesktopLyrics: () => void;
+  onSwitchSource?: () => void;
 }
 
 /** L2 全窗播放舞台：左 38.2% 封面卡 + 右 61.8% 歌词列；可切 L2.5 沉浸歌词 */
@@ -74,6 +78,8 @@ export function NowPlaying(props: Props) {
     lyricLoading,
     lyricError,
     lyricLines,
+    lyricTrans,
+    switchingSource = false,
     queueOpen,
     desktopLyricsOpen,
     commentsOpen,
@@ -91,10 +97,13 @@ export function NowPlaying(props: Props) {
     onToggleQueue,
     onToggleComments,
     onToggleDesktopLyrics,
+    onSwitchSource,
   } = props;
 
   const [immersive, setImmersive] = useState(false);
   const [immSize, setImmSize] = useState(1);
+  const [showTrans, setShowTrans] = useState(true);
+  const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
   const immersiveRef = useRef(immersive);
   immersiveRef.current = immersive;
   const queueOpenRef = useRef(queueOpen);
@@ -158,11 +167,41 @@ export function NowPlaying(props: Props) {
 
   let lyricBody;
   if (lyricLoading) {
-    lyricBody = <p className="stage-lyric-state">正在加载歌词…</p>;
+    lyricBody = (
+      <div className="stage-skeleton-list" role="status" aria-label="正在加载歌词">
+        {[72, 54, 80, 62, 48].map((w, i) => (
+          <span key={i} className="stage-line-skeleton" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    );
   } else if (lyricError) {
-    lyricBody = <p className="stage-lyric-state">{lyricError}</p>;
+    lyricBody = (
+      <div className="stage-lyric-empty">
+        <p className="stage-lyric-state">{lyricError}</p>
+        {item && onSwitchSource && (
+          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+            {switchingSource ? "正在找其他音源…" : "换个源试试"}
+          </button>
+        )}
+      </div>
+    );
   } else if (!lyricLines.length) {
-    lyricBody = <p className="stage-lyric-state">{item ? "这首歌没有歌词，先听一会儿。" : "还没有在播放的歌。"}</p>;
+    lyricBody = (
+      <div className="stage-lyric-empty">
+        <p className="stage-lyric-state">
+          {item
+            ? item.platform === "local"
+              ? "本地文件没有可解析的歌词，先听一会儿。"
+              : "这首歌没有歌词，先听一会儿。"
+            : "还没有在播放的歌。"}
+        </p>
+        {item && item.platform !== "local" && onSwitchSource && (
+          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+            {switchingSource ? "正在找其他音源…" : "换个源试试"}
+          </button>
+        )}
+      </div>
+    );
   } else {
     lyricBody = (
       <div
@@ -171,6 +210,7 @@ export function NowPlaying(props: Props) {
       >
         {lyricLines.map((line, i) => {
           const current = i === activeIndex;
+          const trans = transAligned[i];
           return (
             <button
               key={`${line.time}-${i}`}
@@ -181,6 +221,7 @@ export function NowPlaying(props: Props) {
               onClick={() => onSeek(line.time)}
             >
               <span className="stage-line-text">{line.text}</span>
+              {showTrans && trans && <span className="stage-line-trans">{trans.text}</span>}
             </button>
           );
         })}
@@ -228,6 +269,17 @@ export function NowPlaying(props: Props) {
           </button>
           {immersive ? (
             <>
+              {lyricTrans.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn-quiet stage-imm-btn${showTrans ? " is-on" : ""}`}
+                  onClick={() => setShowTrans((v) => !v)}
+                  aria-label="译文"
+                  aria-pressed={showTrans}
+                >
+                  译文
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-quiet stage-imm-btn"
@@ -282,7 +334,7 @@ export function NowPlaying(props: Props) {
               onMouseLeave={onCoverLeave}
             >
               {item.artwork ? (
-                <img src={item.artwork} alt={`${item.title} 封面`} draggable={false} />
+                <img src={coverSrc(item.artwork)} alt={`${item.title} 封面`} draggable={false} />
               ) : (
                 <Music2 size={56} strokeWidth={1.2} />
               )}

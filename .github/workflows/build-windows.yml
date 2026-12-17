@@ -3,6 +3,8 @@ name: build-windows
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -24,9 +26,26 @@ jobs:
 
       - run: npm run typecheck
 
+      - run: npm run lint
+
       - run: npm test
 
       - run: npm run build
+
+      # p4 不依赖第三方在线接口（在线缓存段在拿不到 demo 音源时会自动跳过），适合做 CI 门禁；
+      # p1/p2/p3 依赖公开音源接口，留在本地 `npm run e2e` 全量跑
+      - name: E2E smoke (offline-safe p4)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: npm run e2e -w @freetune/desktop -- p4-smoke.mjs
+        env:
+          FT_E2E_DIR: ${{ github.workspace }}/.e2e-tmp
+
+      - uses: actions/upload-artifact@v4
+        if: failure() && !startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: e2e-shots
+          path: .e2e-tmp/shots
+          if-no-files-found: ignore
 
       - name: Package and publish GitHub Release (tag v*)
         if: startsWith(github.ref, 'refs/tags/v')

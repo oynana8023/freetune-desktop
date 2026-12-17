@@ -1,7 +1,7 @@
 {
   "name": "@freetune/desktop",
   "productName": "FreeTune",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "FreeTune 桌面端（Electron）",
   "author": "FreeTune",
@@ -13,6 +13,7 @@
     "package:publish": "electron-builder --win --x64 --publish always",
     "preview": "electron-vite preview",
     "test": "node --test test/",
+    "e2e": "node e2e/run-all.mjs",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
   },
   "build": {
@@ -25,6 +26,7 @@
     },
     "files": [
       "out/**/*",
+      "resources/**/*",
       "package.json"
     ],
     "npmRebuild": false,
@@ -78,6 +80,7 @@
     "big-integer": "^1.6.52",
     "crypto-js": "^4.2.0",
     "electron-updater": "^6.8.11",
+    "hls.js": "^1.7.5",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",
     "qs": "^6.13.1",
