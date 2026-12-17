@@ -979,6 +979,7 @@ select {
   top: 0;
   left: 0;
   right: 0;
+  z-index: 2;
   border-radius: 0;
 }
 

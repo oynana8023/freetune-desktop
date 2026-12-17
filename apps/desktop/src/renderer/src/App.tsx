@@ -61,6 +61,7 @@ export default function App() {
   const [view, setView] = useState<View>("discover");
 
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
+  const [pluginsLoaded, setPluginsLoaded] = useState(false);
   const [installedPlugins, setInstalledPlugins] = useState<InstalledPlugin[]>([]);
   const [manifestVersion, setManifestVersion] = useState("");
   const [pluginsError, setPluginsError] = useState(false);
@@ -590,6 +591,7 @@ export default function App() {
       }
       try {
         const sync = unwrap(await window.freetune.plugins.bootstrap());
+        if (!cancelled) setPluginsLoaded(true);
         if (!cancelled) {
           setPlugins(sync.metas);
           setInstalledPlugins(sync.installed ?? []);
@@ -598,6 +600,7 @@ export default function App() {
         }
       } catch (e) {
         if (!cancelled) {
+          setPluginsLoaded(true);
           setPluginsError(true);
           toast(`音源加载失败：${errMessage(e)}`);
         }
@@ -779,6 +782,7 @@ export default function App() {
           streamUrl = src.url;
           actual = tierOf(src.quality);
         }
+        setDuration(item.duration ?? 0);
         if (/\.m3u8(\?|#|$)/i.test(streamUrl)) {
           const { default: Hls } = await import("hls.js");
           if (token !== playTokenRef.current) return;
@@ -832,7 +836,6 @@ export default function App() {
         setCurrentIndex(idx);
         setCurrentTime(opts?.keepTime ? resumeAt : 0);
         if (!opts?.keepTime) currentTimeRef.current = 0;
-        setDuration(item.duration ?? 0);
         if (!isLocal) {
           setQualityActual(actual);
           if (opts?.explicitQuality) {
@@ -1543,7 +1546,7 @@ export default function App() {
         />
       )}
       <div className="workspace">
-        <Sidebar view={view} pluginCount={readyPlugins.length} onNavigate={navigate} />
+        <Sidebar view={view} pluginCount={readyPlugins.length} pluginsLoaded={pluginsLoaded} onNavigate={navigate} />
         <main className="content" ref={contentRef}>
           <div className="content-view" hidden={Boolean(detail)}>
           {view === "discover" ? (

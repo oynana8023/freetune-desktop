@@ -124,7 +124,7 @@ try {
     await win.click(".modal .btn-quiet");
     await win.waitForSelector(".weather-line", { timeout: 20000 });
   }
-  await win.waitForFunction(() => (document.querySelector(".side-foot")?.textContent || "").includes("就绪"), null, {
+  await win.waitForFunction(() => /就绪|未安装音源/.test(document.querySelector(".side-foot")?.textContent || ""), null, {
     timeout: 30000,
   });
 

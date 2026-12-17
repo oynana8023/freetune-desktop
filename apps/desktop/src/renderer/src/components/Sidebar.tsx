@@ -5,6 +5,7 @@ export type View = "discover" | "free" | "search" | "library" | "plugins" | "app
 interface Props {
   view: View;
   pluginCount: number;
+  pluginsLoaded: boolean;
   onNavigate: (v: View) => void;
 }
 
@@ -18,7 +19,7 @@ const NAV_BROWSE: NavItem[] = [
 
 const NAV_MINE: NavItem[] = [{ id: "library", label: "音乐库", Icon: Library }];
 
-export function Sidebar({ view, pluginCount, onNavigate }: Props) {
+export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props) {
   const item = ({ id, label, Icon }: NavItem) => (
     <button
       key={id}
@@ -81,7 +82,7 @@ export function Sidebar({ view, pluginCount, onNavigate }: Props) {
           <span className="side-text">设置</span>
         </button>
       </nav>
-      <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : "正在连接音源…"}</p>
+      <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : pluginsLoaded ? "未安装音源" : "正在连接音源…"}</p>
     </aside>
   );
 }
