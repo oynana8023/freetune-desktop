@@ -30,6 +30,11 @@
       "package.json"
     ],
     "npmRebuild": false,
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "publish": [
       {
         "provider": "github",
@@ -74,22 +79,17 @@
     }
   },
   "dependencies": {
-    "@freetune/hub": "*",
-    "@types/qrcode": "^1.5.6",
     "axios": "^1.7.9",
     "big-integer": "^1.6.52",
     "crypto-js": "^4.2.0",
     "electron-updater": "^6.8.11",
-    "hls.js": "^1.7.5",
-    "lucide-react": "^0.468.0",
-    "qrcode": "^1.5.4",
-    "qs": "^6.13.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "qs": "^6.13.1"
   },
   "devDependencies": {
+    "@freetune/hub": "*",
     "@types/crypto-js": "^4.2.2",
     "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.6",
     "@types/qs": "^6.9.17",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -97,6 +97,11 @@
     "electron": "^38.0.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^4.0.0",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^0.468.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.1.0"
   }
