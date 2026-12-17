@@ -373,7 +373,7 @@ try {
   log("H plugin center | cards:", cards, "| manifest:", clean(await win.locator(".pc-sub-meta").innerText()));
   for (let i = 0; i < cards; i += 1) {
     const c = win.locator(".pc-card").nth(i);
-    log("H  -", clean(await c.locator(".pc-name").innerText()), clean(await c.locator(".pc-ver").innerText()), "|", clean(await c.locator(".pc-platform").innerText()), "|", clean(await c.locator(".pc-status").innerText()), "| caps:", (await c.locator(".pc-cap").allInnerTexts()).map(clean).join(","));
+    log("H  -", clean(await c.locator(".pc-name").innerText()), clean(await c.locator(".pc-ver").innerText()), "|", clean(await c.locator(".pc-platform").innerText()), "| state:", clean((await c.getAttribute("class")) || ""), "| caps:", (await c.locator(".pc-cap").allInnerTexts()).map(clean).join(","));
   }
   await win.screenshot({ path: shot("p2-22-plugin-center.png") });
   await win.locator(".content").evaluate((el) => { el.scrollTop = 420; });
@@ -383,7 +383,7 @@ try {
   // 检查更新
   await win.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await win.waitForTimeout(300);
-  await win.click(".pc-sub .btn-quiet");
+  await win.click('.pc-sub button:has-text("检查更新")');
   await win.waitForFunction(() => document.querySelectorAll(".toast").length > 0, null, { timeout: 35000 });
   await win.waitForTimeout(300);
   log("H refresh toast:", JSON.stringify(await toastsText()));
@@ -426,6 +426,7 @@ try {
   await win.screenshot({ path: shot("p2-29-plugin-qq-logged.png") });
   await win.waitForTimeout(3400);
   await win.click('.pc-card:has-text("QQ音乐") .pc-act.is-quiet:has-text("退出登录")');
+  await win.click('.pc-card:has-text("QQ音乐") .pc-act:has-text("再点一次确认")');
   await win.waitForFunction(() => {
     const cards = [...document.querySelectorAll(".pc-card")];
     const qq = cards.find((c) => c.textContent.includes("QQ音乐"));
