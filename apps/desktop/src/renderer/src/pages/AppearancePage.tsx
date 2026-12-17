@@ -6,17 +6,38 @@ interface Props {
   skins: SkinSummary[];
   activeId: string;
   activeSkin: ResolvedSkin | null;
+  autoTheme: boolean;
+  daySkinId: string;
+  nightSkinId: string;
   onApply: (id: string) => void;
   onImport: () => void;
   onImportPath: (path: string) => void;
   onExport: (id: string) => void;
   onRemove: (id: string) => void;
+  onAutoTheme: (patch: { autoTheme?: boolean; daySkinId?: string; nightSkinId?: string }) => void;
 }
 
-/** L1 外观页：皮肤列表、当前皮肤预览、导入/导出（skin.json 纯数据） */
+/** L1 外观页：皮肤列表、当前皮肤预览、导入/导出（skin.json 纯数据）、时段主题 */
 export function AppearancePage(props: Props) {
-  const { skins, activeId, activeSkin, onApply, onImport, onImportPath, onExport, onRemove } = props;
+  const {
+    skins,
+    activeId,
+    activeSkin,
+    autoTheme,
+    daySkinId,
+    nightSkinId,
+    onApply,
+    onImport,
+    onImportPath,
+    onExport,
+    onRemove,
+    onAutoTheme,
+  } = props;
   const [dragging, setDragging] = useState(false);
+  const hour = new Date().getHours();
+  const isDay = hour >= 6 && hour < 18;
+  const hasDay = skins.some((s) => s.id === daySkinId);
+  const hasNight = skins.some((s) => s.id === nightSkinId);
 
   const onDrop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
@@ -80,6 +101,63 @@ export function AppearancePage(props: Props) {
           </div>
         </section>
       )}
+
+      <section className="auto-theme" aria-label="时段主题">
+        <div className="auto-theme-head">
+          <div className="auto-theme-copy">
+            <h2 className="skin-section-title">时段主题</h2>
+            <p className="auto-theme-hint">
+              按本机时间自动换肤：白天 6:00–18:00 用浅色，入夜换成深色。开启后手动应用皮肤，会记到当前时段。
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoTheme}
+            aria-label="时段主题"
+            className={`switch${autoTheme ? " is-on" : ""}`}
+            onClick={() => onAutoTheme({ autoTheme: !autoTheme })}
+          >
+            <span className="switch-thumb" aria-hidden />
+            <span className="switch-text">{autoTheme ? "已开启" : "已关闭"}</span>
+          </button>
+        </div>
+        <div className={`auto-theme-picks${autoTheme ? "" : " is-off"}`}>
+          <label className="auto-theme-pick">
+            <span className="auto-theme-pick-label">白天</span>
+            <select
+              value={daySkinId}
+              disabled={!autoTheme}
+              onChange={(e) => onAutoTheme({ daySkinId: e.target.value })}
+              aria-label="白天使用的皮肤"
+            >
+              {!hasDay && <option value={daySkinId}>已删除的皮肤</option>}
+              {skins.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}（{schemeLabel(s.scheme)}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="auto-theme-pick">
+            <span className="auto-theme-pick-label">夜间</span>
+            <select
+              value={nightSkinId}
+              disabled={!autoTheme}
+              onChange={(e) => onAutoTheme({ nightSkinId: e.target.value })}
+              aria-label="夜间使用的皮肤"
+            >
+              {!hasNight && <option value={nightSkinId}>已删除的皮肤</option>}
+              {skins.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}（{schemeLabel(s.scheme)}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="auto-theme-now num">现在：{isDay ? "白天时段" : "夜间时段"}</span>
+        </div>
+      </section>
 
       <section aria-label="皮肤列表" className="skin-section">
         <h2 className="skin-section-title">皮肤</h2>

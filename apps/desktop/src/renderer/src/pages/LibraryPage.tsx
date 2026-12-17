@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { MusicItem } from "../../../shared/types";
 import { SongRow } from "../components/SongRow";
+import { ReportPanel } from "../components/ReportPanel";
 
 interface Props {
   favorites: MusicItem[];
@@ -13,6 +14,8 @@ interface Props {
   onClearHistory: () => void;
 }
 
+type Tab = "fav" | "history" | "report";
+
 export function LibraryPage({
   favorites,
   history,
@@ -23,7 +26,7 @@ export function LibraryPage({
   onOpenMv,
   onClearHistory,
 }: Props) {
-  const [tab, setTab] = useState<"fav" | "history">("fav");
+  const [tab, setTab] = useState<Tab>("fav");
   const list = tab === "fav" ? favorites : history;
 
   return (
@@ -49,6 +52,15 @@ export function LibraryPage({
           >
             最近播放 <span className="num">{history.length}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "report"}
+            className={`lib-tab${tab === "report" ? " is-active" : ""}`}
+            onClick={() => setTab("report")}
+          >
+            听歌报告
+          </button>
         </div>
         {tab === "history" && history.length > 0 && (
           <button type="button" className="btn-quiet lib-clear" onClick={onClearHistory}>
@@ -57,7 +69,9 @@ export function LibraryPage({
         )}
       </header>
 
-      {list.length === 0 ? (
+      {tab === "report" ? (
+        <ReportPanel />
+      ) : list.length === 0 ? (
         <div className="search-state">
           <p>
             {tab === "fav"

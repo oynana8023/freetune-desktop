@@ -5,6 +5,7 @@ import { log } from "./logger";
 import { getSettings, patchSettings } from "./settings";
 import { deriveSafeTokens, isColorString, type TokenInput } from "./skinColor";
 import { readZip, writeZip, type ZipEntry } from "./zip";
+import { DEFAULT_DAY_SKIN, DEFAULT_NIGHT_SKIN } from "../shared/defaults";
 import type {
   ResolvedSkin,
   SkinAmbient,
@@ -17,7 +18,8 @@ import type {
   SkinTokens,
 } from "../shared/types";
 
-export const BUILTIN_ID = "morning-fog";
+export const BUILTIN_ID = DEFAULT_DAY_SKIN;
+export const NIGHT_BUILTIN_ID = DEFAULT_NIGHT_SKIN;
 
 const DEFAULT_TOKENS: TokenInput = {
   accent: "#2F8F7F",
@@ -31,7 +33,21 @@ const DEFAULT_TOKENS: TokenInput = {
   danger: "#C0504A",
 };
 
+/** 内置夜间皮肤「墨夜」：安静深色，暖一点的青作强调色；文字对比度由 deriveSafeTokens 兜底 */
+const NIGHT_TOKENS: TokenInput = {
+  accent: "#5FA898",
+  accentTint: "#1B3733",
+  background: "#101416",
+  surface: "#171D20",
+  border: "rgba(214,228,224,0.10)",
+  text: "#E8EEEB",
+  textSecondary: "#A3B1AC",
+  textMuted: "#7C8A85",
+  danger: "#E07A72",
+};
+
 const DEFAULT_BACKGROUND = { type: "solid" as const, value: "#F6F8F7", image: null, visibility: 1, autoContrast: true };
+const NIGHT_BACKGROUND = { type: "solid" as const, value: "#101416", image: null, visibility: 1, autoContrast: true };
 const DEFAULT_PLAYER: SkinPlayer = { coverShape: "card", progressStyle: "line", vinylSpin: false };
 const DEFAULT_LYRICS: SkinLyrics = { align: "center", highlight: "karaoke", fontScale: 1 };
 const DEFAULT_AMBIENT: SkinAmbient = { motion: "none" };
@@ -48,6 +64,29 @@ const BUILTIN_RAW: RawSkin = {
   lyrics: { ...DEFAULT_LYRICS },
   ambient: { ...DEFAULT_AMBIENT },
 };
+
+const NIGHT_BUILTIN_RAW: RawSkin = {
+  skinVersion: 1,
+  id: NIGHT_BUILTIN_ID,
+  name: "墨夜",
+  author: "FreeTune",
+  scheme: "dark",
+  tokens: { ...NIGHT_TOKENS },
+  background: { ...NIGHT_BACKGROUND },
+  player: { ...DEFAULT_PLAYER },
+  lyrics: { ...DEFAULT_LYRICS },
+  ambient: { ...DEFAULT_AMBIENT },
+};
+
+const BUILTINS: RawSkin[] = [BUILTIN_RAW, NIGHT_BUILTIN_RAW];
+
+export function isBuiltinSkinId(id: string): boolean {
+  return BUILTINS.some((b) => b.id === id);
+}
+
+function builtinRaw(id: string): RawSkin | null {
+  return BUILTINS.find((b) => b.id === id) ?? null;
+}
 
 interface RawSkin {
   skinVersion: number;
@@ -291,16 +330,14 @@ function readCustomSkinDir(dir: string): RawSkin | null {
 
 export function listSkins(): SkinList {
   const activeId = getActiveSkin().id;
-  const skins: SkinSummary[] = [
-    {
-      id: BUILTIN_ID,
-      name: BUILTIN_RAW.name,
-      author: BUILTIN_RAW.author,
-      scheme: BUILTIN_RAW.scheme,
-      builtin: true,
-      cover: null,
-    },
-  ];
+  const skins: SkinSummary[] = BUILTINS.map((b) => ({
+    id: b.id,
+    name: b.name,
+    author: b.author,
+    scheme: b.scheme,
+    builtin: true,
+    cover: null,
+  }));
   const root = skinsDir();
   if (fs.existsSync(root)) {
     const dirs = fs
@@ -335,21 +372,21 @@ function customSkin(id: string): ResolvedSkin | null {
 
 export function getActiveSkin(): ResolvedSkin {
   const id = getSettings().activeSkin || BUILTIN_ID;
-  if (id !== BUILTIN_ID) {
-    const found = customSkin(id);
-    if (found) return found;
-  }
+  const builtin = builtinRaw(id);
+  if (builtin) return resolveSkin(builtin, null, true);
+  const found = customSkin(id);
+  if (found) return found;
   return resolveSkin(BUILTIN_RAW, null, true);
 }
 
 export function applySkin(id: string): SkinMutation {
-  if (id !== BUILTIN_ID && !customSkin(id)) throw new Error(`找不到皮肤：${id}`);
+  if (!isBuiltinSkinId(id) && !customSkin(id)) throw new Error(`找不到皮肤：${id}`);
   patchSettings({ activeSkin: id });
   return { skin: getActiveSkin(), list: listSkins() };
 }
 
 export function removeSkin(id: string): SkinMutation {
-  if (id === BUILTIN_ID) throw new Error("内置皮肤不能删除");
+  if (isBuiltinSkinId(id)) throw new Error("内置皮肤不能删除");
   if (!ID_RE.test(id)) throw new Error(`找不到皮肤：${id}`);
   const dir = path.join(skinsDir(), id);
   if (!fs.existsSync(dir)) throw new Error(`找不到皮肤：${id}`);
@@ -390,8 +427,8 @@ export function importSkinFile(filePath: string): SkinMutation {
     throw new Error("只支持 .fskin、.zip 或 skin.json 文件");
   }
 
-  if (raw.id === BUILTIN_ID) {
-    throw new Error("皮肤 id「morning-fog」是内置皮肤保留 id，请修改 skin.json 的 id 后再导入");
+  if (isBuiltinSkinId(raw.id)) {
+    throw new Error(`皮肤 id「${raw.id}」是内置皮肤保留 id，请修改 skin.json 的 id 后再导入`);
   }
 
   let imageName: string | null = raw.background?.image ?? null;
@@ -430,8 +467,9 @@ export async function exportSkinFile(id: string): Promise<{ saved: boolean; path
   let raw: RawSkin;
   let dir: string | null = null;
   let imageName: string | null = null;
-  if (id === BUILTIN_ID) {
-    raw = BUILTIN_RAW;
+  const builtin = builtinRaw(id);
+  if (builtin) {
+    raw = builtin;
   } else {
     dir = path.join(skinsDir(), id);
     const parsed = ID_RE.test(id) ? readCustomSkinDir(dir) : null;

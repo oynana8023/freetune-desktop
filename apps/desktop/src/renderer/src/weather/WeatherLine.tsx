@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import type { City, WeatherNow } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
-import { pickGreeting, weatherGroupOf, weatherLabel } from "./greeting";
+import { pickGreeting, weatherGroupOf, weatherLabel } from "../../../shared/greeting";
 
 export function WeatherIcon({ code, size = 16 }: { code: number; size?: number }) {
   const props = { size, strokeWidth: 1.5, "aria-hidden": true } as const;
@@ -43,11 +43,13 @@ function dayLabel(i: number, date: string): string {
 
 interface Props {
   weather: WeatherNow | null;
+  /** 由上层 useDailyGreeting 给出的当天句子；不传则按当前时间即时取一句 */
+  line?: string;
   onPickCity: (city: City) => void;
 }
 
 /** 发现页天气行：`重庆 · 小雨 18° —— 一句问候`，点开看详情/改城市；无数据时整行不显示 */
-export function WeatherLine({ weather, onPickCity }: Props) {
+export function WeatherLine({ weather, line, onPickCity }: Props) {
   const [open, setOpen] = useState(false);
   const [updatedLabel, setUpdatedLabel] = useState("");
 
@@ -59,7 +61,7 @@ export function WeatherLine({ weather, onPickCity }: Props) {
 
   if (!weather) return null;
   const group = weatherGroupOf(weather.code, weather.high);
-  const greeting = pickGreeting(new Date(), weather.city.name, group);
+  const lineText = line ?? pickGreeting(new Date(), weather.city.name, group).line;
 
   return (
     <div className="weather-wrap">
@@ -77,7 +79,7 @@ export function WeatherLine({ weather, onPickCity }: Props) {
         <span className="weather-line-sep" aria-hidden>
           ——
         </span>
-        <span className="weather-line-text">{greeting.line}</span>
+        <span className="weather-line-text">{lineText}</span>
       </button>
       {open && (
         <WeatherPopover

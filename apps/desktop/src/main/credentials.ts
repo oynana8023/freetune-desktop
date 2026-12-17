@@ -55,3 +55,8 @@ export function clearCredential(platform: string): void {
   writeAll(all);
   log("auth", `${platform} 凭据已清除`);
 }
+
+/** 只返回存有凭据的平台名（键），绝不返回凭据内容；供诊断包使用 */
+export function listCredentialPlatforms(): string[] {
+  return Object.keys(readAll()).sort();
+}

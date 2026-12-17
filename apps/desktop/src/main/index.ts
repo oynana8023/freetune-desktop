@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyError } from "@freetune/hub";
@@ -9,6 +9,9 @@ import { PluginManager } from "./pluginManager";
 import { syncPlugins } from "./plugins";
 import { clearCredential, setCredential } from "./credentials";
 import { addHistory, clearHistory, getLibrary, toggleFavorite } from "./library";
+import { recordPlay, resetStats, summarize } from "./stats";
+import { exportDiagnostics, getAppInfo } from "./diagnostics";
+import { checkForUpdates, configureUpdater, getUpdaterStatus, initUpdater, quitAndInstall } from "./updater";
 import {
   applySkin,
   exportSkinFile,
@@ -40,30 +43,42 @@ import type {
   ResolvedSkin,
   RpcResult,
   Settings,
+  StatsRange,
 } from "../shared/types";
 
 let mainWindow: BrowserWindow | null = null;
 const pluginManager = new PluginManager();
 let pluginsReady: Promise<PluginSync> | null = null;
+let lastPluginSync: PluginSync | null = null;
 let pendingSkinFile: string | null = null;
 
 const pluginLoader = (platform: string, code: string, credential: string) => pluginManager.load(platform, code, credential);
 
 function bootstrapPlugins(): Promise<PluginSync> {
   if (!pluginsReady) {
-    pluginsReady = syncPlugins(pluginLoader, false).catch((e) => {
-      pluginsReady = null;
-      throw e;
-    });
+    pluginsReady = syncPlugins(pluginLoader, false)
+      .then((s) => {
+        lastPluginSync = s;
+        return s;
+      })
+      .catch((e) => {
+        pluginsReady = null;
+        throw e;
+      });
   }
   return pluginsReady;
 }
 
 function refreshPlugins(): Promise<PluginSync> {
-  pluginsReady = syncPlugins(pluginLoader, true).catch((e) => {
-    pluginsReady = null;
-    throw e;
-  });
+  pluginsReady = syncPlugins(pluginLoader, true)
+    .then((s) => {
+      lastPluginSync = s;
+      return s;
+    })
+    .catch((e) => {
+      pluginsReady = null;
+      throw e;
+    });
   return pluginsReady;
 }
 
@@ -244,6 +259,40 @@ function registerIpc(): void {
   safeHandle("ft:lyrics-window:menu", () => showLyricMenu());
   ipcMain.on("ft:lyrics-window:push", (_event, state: unknown) => pushLyricState(state));
   ipcMain.on("ft:lyrics-window:click-through", (_event, on: unknown) => setLyricClickThrough(Boolean(on)));
+
+  // ---- P3 温度：听歌统计 / 应用信息 / 诊断包 / 自动更新 ----
+  safeHandle("ft:stats:record", (item: MusicItem) => recordPlay(item));
+  safeHandle("ft:stats:summary", (range: StatsRange) => summarize(range === "month" || range === "all" ? range : "week"));
+  safeHandle("ft:stats:reset", () => resetStats());
+  safeHandle("ft:app:info", () => getAppInfo());
+  safeHandle("ft:app:reveal", async (target: string, filePath?: string) => {
+    if (typeof filePath === "string" && filePath) {
+      shell.showItemInFolder(filePath);
+      return true;
+    }
+    const info = getAppInfo();
+    const dir = target === "logs" ? info.logsDir : target === "diagnostics" ? info.diagnosticsDir : info.dataDir;
+    fs.mkdirSync(dir, { recursive: true });
+    const err = await shell.openPath(dir);
+    if (err) throw new Error(`打不开目录：${err}`);
+    return true;
+  });
+  safeHandle("ft:app:open-external", async (url: string) => {
+    if (typeof url !== "string" || !/^https:\/\/github\.com\/oynana8023\/freetune-desktop(\/|$)/.test(url)) {
+      throw new Error("只允许打开发布页链接");
+    }
+    await shell.openExternal(url);
+    return true;
+  });
+  safeHandle("ft:diag:export", () =>
+    exportDiagnostics(lastPluginSync?.metas ?? [], lastPluginSync?.manifestVersion ?? "")
+  );
+  safeHandle("ft:updater:status", () => getUpdaterStatus());
+  safeHandle("ft:updater:check", () => checkForUpdates());
+  safeHandle("ft:updater:install", () => {
+    quitAndInstall();
+    return true;
+  });
 }
 
 function broadcastSkin(skin: ResolvedSkin): void {
@@ -312,6 +361,10 @@ if (!gotLock) {
   void app.whenReady().then(() => {
     initLogger();
     configureLyricWindow({ getMainWindow: () => mainWindow });
+    configureUpdater((s) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:updater:status", s);
+    });
+    initUpdater();
     registerIpc();
     createWindow();
     installSkinFromArgv(process.argv);

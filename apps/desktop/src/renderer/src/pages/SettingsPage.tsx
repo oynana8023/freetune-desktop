@@ -1,0 +1,483 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Download,
+  FileArchive,
+  FolderOpen,
+  LocateFixed,
+  Palette,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import type {
+  AppInfo,
+  City,
+  DiagResult,
+  ResolvedSkin,
+  Settings,
+  StatsRecordResult,
+  UpdaterStatus,
+  WeatherNow,
+} from "../../../shared/types";
+import { errMessage, unwrap } from "../api";
+
+interface Props {
+  settings: Settings | null;
+  activeSkin: ResolvedSkin | null;
+  weather: WeatherNow | null;
+  historyCount: number;
+  onPickCity: (city: City) => void;
+  onAutoLocate: () => Promise<void>;
+  onOpenAppearance: () => void;
+  onClearHistory: () => Promise<void>;
+  onToast: (text: string) => void;
+}
+
+function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} 字节`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function fmtMinutes(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return s > 0 ? `不到 1 分钟` : "0 分钟";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} 分钟`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem ? `${h} 小时 ${rem} 分` : `${h} 小时`;
+}
+
+function updaterText(s: UpdaterStatus | null): string {
+  if (!s) return "还没有检查过更新。";
+  if (s.message) return s.message;
+  switch (s.state) {
+    case "checking":
+      return "正在检查更新…";
+    case "not-available":
+      return `已是最新版本 v${s.currentVersion}。`;
+    case "downloaded":
+      return "更新已下载好，重启即可安装。";
+    case "downloading":
+      return `正在下载更新 ${s.percent ?? 0}%`;
+    default:
+      return "还没有检查过更新。";
+  }
+}
+
+/** 设置页：天气与位置 / 外观入口 / 数据与播放 / 更新 / 诊断包 / 关于 */
+export function SettingsPage({
+  settings,
+  activeSkin,
+  weather,
+  historyCount,
+  onPickCity,
+  onAutoLocate,
+  onOpenAppearance,
+  onClearHistory,
+  onToast,
+}: Props) {
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [totals, setTotals] = useState<StatsRecordResult | null>(null);
+  const [q, setQ] = useState("");
+  const [cities, setCities] = useState<City[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [cityError, setCityError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [confirm, setConfirm] = useState<"stats" | "history" | null>(null);
+  const confirmTimer = useRef<number | null>(null);
+  const [updater, setUpdater] = useState<UpdaterStatus | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [diag, setDiag] = useState<DiagResult | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const i = unwrap(await window.freetune.app.info());
+        if (!cancelled) setInfo(i);
+      } catch {
+        // 信息读取失败时页面仍可用，只是少显示路径/版本
+      }
+      try {
+        const s = unwrap(await window.freetune.stats.summary("all"));
+        if (!cancelled) setTotals({ totalPlays: s.totalPlays, totalSeconds: s.totalSeconds });
+      } catch {
+        // 忽略
+      }
+      try {
+        const u = unwrap(await window.freetune.updater.status());
+        if (!cancelled) setUpdater(u);
+      } catch {
+        // 忽略
+      }
+    })();
+    const off = window.freetune.updater.onStatus((s) => setUpdater(s));
+    return () => {
+      cancelled = true;
+      off();
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    };
+  }, []);
+
+  const searchCity = async (e: FormEvent) => {
+    e.preventDefault();
+    const query = q.trim();
+    if (!query) return;
+    setSearching(true);
+    setCityError(null);
+    try {
+      setCities(unwrap(await window.freetune.weather.geocode(query)));
+    } catch (err) {
+      setCityError(errMessage(err));
+      setCities(null);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const relocate = async () => {
+    setLocating(true);
+    try {
+      await onAutoLocate();
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const askConfirm = (kind: "stats" | "history") => {
+    if (confirm === kind) {
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+      setConfirm(null);
+      if (kind === "stats") void clearStats();
+      else void clearHistory();
+      return;
+    }
+    setConfirm(kind);
+    if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    confirmTimer.current = window.setTimeout(() => setConfirm(null), 3000);
+  };
+
+  const clearStats = async () => {
+    try {
+      const res = unwrap(await window.freetune.stats.reset());
+      setTotals(res);
+      onToast("听歌统计已清空");
+    } catch (e) {
+      onToast(`清空统计失败：${errMessage(e)}`);
+    }
+  };
+
+  const clearHistory = async () => {
+    await onClearHistory();
+  };
+
+  const reveal = async (target: "data" | "logs" | "diagnostics", filePath?: string) => {
+    try {
+      unwrap(await window.freetune.app.reveal(target, filePath));
+    } catch (e) {
+      onToast(`打不开：${errMessage(e)}`);
+    }
+  };
+
+  const checkUpdate = async () => {
+    setChecking(true);
+    try {
+      const s = unwrap(await window.freetune.updater.check());
+      setUpdater(s);
+    } catch (e) {
+      onToast(`检查更新失败：${errMessage(e)}`);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const installUpdate = async () => {
+    try {
+      unwrap(await window.freetune.updater.install());
+    } catch (e) {
+      onToast(`安装更新失败：${errMessage(e)}`);
+    }
+  };
+
+  const exportDiag = async () => {
+    setExporting(true);
+    try {
+      setDiag(unwrap(await window.freetune.diag.export()));
+      onToast("诊断包已导出");
+    } catch (e) {
+      onToast(`导出诊断包失败：${errMessage(e)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const openRelease = async (url: string) => {
+    try {
+      unwrap(await window.freetune.app.openExternal(url));
+    } catch (e) {
+      onToast(`打不开链接：${errMessage(e)}`);
+    }
+  };
+
+  const city = settings?.city ?? weather?.city ?? null;
+  const cityLine = city ? `${city.name}${city.admin1 && city.admin1 !== city.name ? ` · ${city.admin1}` : ""}` : "重庆";
+  const busyUpdate = checking || updater?.state === "checking" || updater?.state === "downloading";
+  const showRelease = Boolean(updater?.releaseUrl && (updater.state === "dev" || updater.state === "portable" || updater.state === "error"));
+
+  return (
+    <div className="page settings-page">
+      <header className="lib-head">
+        <h1 className="lib-title">设置</h1>
+      </header>
+
+      <section className="settings-sec" aria-label="天气与位置">
+        <h2 className="settings-sec-title">天气与位置</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">当前城市</span>
+              <span className="settings-row-desc">{cityLine} · 天气直连 Open-Meteo，只取城市级位置</span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" disabled={locating} onClick={() => void relocate()}>
+                <LocateFixed size={14} strokeWidth={1.5} aria-hidden />
+                {locating ? "定位中…" : "重新自动定位"}
+              </button>
+            </div>
+          </div>
+          <div className="settings-row is-block">
+            <div className="settings-row-main">
+              <span className="settings-row-label">换个城市</span>
+              <span className="settings-row-desc">搜不到就试试加省份，比如「杭州 浙江」。</span>
+            </div>
+            <form className="settings-city-form" onSubmit={searchCity}>
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="输入城市名，比如 成都"
+                aria-label="搜索城市"
+              />
+              <button type="submit" className="btn-quiet" disabled={searching || !q.trim()}>
+                <Search size={14} strokeWidth={1.5} aria-hidden />
+                {searching ? "搜索中" : "搜索"}
+              </button>
+            </form>
+            {cityError && <p className="form-error">{cityError}</p>}
+            {cities &&
+              (cities.length ? (
+                <ul className="city-list">
+                  {cities.map((c) => (
+                    <li key={`${c.latitude},${c.longitude}`}>
+                      <button
+                        type="button"
+                        className="city-item"
+                        onClick={() => {
+                          onPickCity(c);
+                          setCities(null);
+                          setQ("");
+                        }}
+                      >
+                        <span>{c.name}</span>
+                        <span className="city-sub">{c.admin1 ?? ""}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="form-hint">没找到这个地方，换个说法试试</p>
+              ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-sec" aria-label="外观">
+        <h2 className="settings-sec-title">外观</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">当前皮肤 · {activeSkin?.name ?? "晨雾"}</span>
+              <span className="settings-row-desc">
+                时段主题{settings?.autoTheme ? "已开启：白天/夜间自动换肤" : "未开启"}；皮肤是纯数据包，可在外观页导入导出。
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" onClick={onOpenAppearance}>
+                <Palette size={14} strokeWidth={1.5} aria-hidden />
+                去外观页
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-sec" aria-label="数据与播放">
+        <h2 className="settings-sec-title">数据与播放</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">数据目录</span>
+              <span className="settings-row-desc settings-path" title={info?.dataDir ?? ""}>
+                {info?.dataDir ?? "读取中…"}
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" onClick={() => void reveal("data")}>
+                <FolderOpen size={14} strokeWidth={1.5} aria-hidden />
+                打开
+              </button>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">日志目录</span>
+              <span className="settings-row-desc settings-path" title={info?.logsDir ?? ""}>
+                {info?.logsDir ?? "读取中…"}
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" onClick={() => void reveal("logs")}>
+                <FolderOpen size={14} strokeWidth={1.5} aria-hidden />
+                打开
+              </button>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">听歌统计</span>
+              <span className="settings-row-desc">
+                {totals
+                  ? `累计播放 ${totals.totalPlays} 次 · 约 ${fmtMinutes(totals.totalSeconds)} · 只存在本机`
+                  : "读取中…"}
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button
+                type="button"
+                className={`btn-quiet settings-danger${confirm === "stats" ? " is-confirming" : ""}`}
+                disabled={!totals || totals.totalPlays === 0}
+                onClick={() => askConfirm("stats")}
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden />
+                {confirm === "stats" ? "再点一次确认" : "清空统计"}
+              </button>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">播放历史</span>
+              <span className="settings-row-desc">
+                最近播放 {historyCount} 条 · 收藏与历史存在本机 library.json
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button
+                type="button"
+                className={`btn-quiet settings-danger${confirm === "history" ? " is-confirming" : ""}`}
+                disabled={historyCount === 0}
+                onClick={() => askConfirm("history")}
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden />
+                {confirm === "history" ? "再点一次确认" : "清空历史"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-sec" aria-label="更新">
+        <h2 className="settings-sec-title">更新</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">当前版本 v{info?.version ?? "…"}</span>
+              <span className="settings-row-desc">
+                安装版通过 GitHub Releases 自动更新；便携版与开发态只检查版本，不自动安装。
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" disabled={busyUpdate} onClick={() => void checkUpdate()}>
+                <RefreshCw size={14} strokeWidth={1.5} aria-hidden className={busyUpdate ? "spin" : undefined} />
+                {busyUpdate ? "检查中…" : "检查更新"}
+              </button>
+            </div>
+          </div>
+          <div className="settings-update">
+            <p className={`settings-update-status${updater?.state === "error" ? " is-error" : ""}`} role="status">
+              {updaterText(updater)}
+            </p>
+            {updater?.state === "downloaded" && (
+              <button type="button" className="btn-primary settings-update-act" onClick={() => void installUpdate()}>
+                <Download size={14} strokeWidth={1.5} aria-hidden />
+                重启并安装
+              </button>
+            )}
+            {showRelease && updater?.releaseUrl && (
+              <button
+                type="button"
+                className="btn-quiet settings-update-act"
+                onClick={() => void openRelease(updater.releaseUrl ?? "")}
+              >
+                <Download size={14} strokeWidth={1.5} aria-hidden />
+                打开发布页
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-sec" aria-label="诊断包">
+        <h2 className="settings-sec-title">诊断包</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">一键导出诊断包</span>
+              <span className="settings-row-desc">
+                把运行环境、插件状态和最近 400 行日志打包成 zip，方便排查问题；不含登录凭据明文，也不含歌曲内容。
+              </span>
+            </div>
+            <div className="settings-row-act">
+              <button type="button" className="btn-quiet" disabled={exporting} onClick={() => void exportDiag()}>
+                <FileArchive size={14} strokeWidth={1.5} aria-hidden />
+                {exporting ? "打包中…" : "导出诊断包"}
+              </button>
+            </div>
+          </div>
+          {diag && (
+            <div className="settings-diag">
+              <p className="settings-diag-path settings-path" title={diag.path}>
+                {diag.path}
+              </p>
+              <p className="settings-diag-meta num">
+                {fmtBytes(diag.bytes)} · 包含 {diag.entries.join("、")}
+              </p>
+              <button type="button" className="btn-quiet" onClick={() => void reveal("diagnostics", diag.path)}>
+                <FolderOpen size={14} strokeWidth={1.5} aria-hidden />
+                打开所在文件夹
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="settings-sec" aria-label="关于">
+        <h2 className="settings-sec-title">关于</h2>
+        <div className="settings-card settings-about">
+          <p className="settings-about-name">
+            FreeTune Desktop <span className="num">v{info?.version ?? ""}</span>
+          </p>
+          <p className="settings-about-desc">
+            本地优先的桌面音乐空间：无自建后端，不收集数据；音源来自公开插件，登录凭据只存本机、只发源站。
+          </p>
+          {info && (
+            <p className="settings-about-meta num">
+              Electron {info.electron} · Chromium {info.chrome} · Node {info.node} · {info.platform}/{info.arch}
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

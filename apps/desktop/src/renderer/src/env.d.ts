@@ -1,12 +1,14 @@
 /// <reference types="vite/client" />
 import type {
   AccountInfo,
+  AppInfo,
   AuthStatus,
   CheckInResult,
   City,
   CommentPage,
   DesktopLyricsPrefs,
   DesktopLyricsState,
+  DiagResult,
   LibraryData,
   ListPage,
   LyricResult,
@@ -23,7 +25,11 @@ import type {
   Settings,
   SkinList,
   SkinMutation,
+  StatsRange,
+  StatsRecordResult,
+  StatsSummary,
   TopListGroup,
+  UpdaterStatus,
   VideoSource,
   WeatherNow,
   WxLoginCreate,
@@ -93,6 +99,25 @@ declare global {
       };
       files: {
         pathForFile(file: File): string;
+      };
+      stats: {
+        record(item: MusicItem): Promise<RpcResult<StatsRecordResult>>;
+        summary(range: StatsRange): Promise<RpcResult<StatsSummary>>;
+        reset(): Promise<RpcResult<StatsRecordResult>>;
+      };
+      app: {
+        info(): Promise<RpcResult<AppInfo>>;
+        reveal(target: "data" | "logs" | "diagnostics", filePath?: string): Promise<RpcResult<boolean>>;
+        openExternal(url: string): Promise<RpcResult<boolean>>;
+      };
+      diag: {
+        export(): Promise<RpcResult<DiagResult>>;
+      };
+      updater: {
+        status(): Promise<RpcResult<UpdaterStatus>>;
+        check(): Promise<RpcResult<UpdaterStatus>>;
+        install(): Promise<RpcResult<boolean>>;
+        onStatus(cb: (status: UpdaterStatus) => void): () => void;
       };
       lyricWin: {
         open(): Promise<RpcResult<boolean>>;

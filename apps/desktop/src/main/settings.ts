@@ -1,6 +1,7 @@
 import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import { DEFAULT_DAY_SKIN, DEFAULT_NIGHT_SKIN } from "../shared/defaults";
 import type { DesktopLyricsPrefs, Settings } from "../shared/types";
 
 export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
@@ -14,8 +15,11 @@ export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
 const DEFAULTS: Settings = {
   locationConsent: null,
   city: null,
-  activeSkin: "morning-fog",
+  activeSkin: DEFAULT_DAY_SKIN,
   desktopLyrics: DEFAULT_DESKTOP_LYRICS,
+  autoTheme: false,
+  daySkinId: DEFAULT_DAY_SKIN,
+  nightSkinId: DEFAULT_NIGHT_SKIN,
 };
 let cached: Settings | null = null;
 
@@ -25,11 +29,15 @@ function settingsFile(): string {
 
 function normalize(raw: Partial<Settings> | null | undefined): Settings {
   const base = raw ?? {};
-  return {
+  const merged: Settings = {
     ...DEFAULTS,
     ...base,
     desktopLyrics: { ...DEFAULT_DESKTOP_LYRICS, ...(base.desktopLyrics ?? {}) },
   };
+  if (typeof merged.autoTheme !== "boolean") merged.autoTheme = DEFAULTS.autoTheme;
+  if (!merged.daySkinId) merged.daySkinId = DEFAULTS.daySkinId;
+  if (!merged.nightSkinId) merged.nightSkinId = DEFAULTS.nightSkinId;
+  return merged;
 }
 
 export function getSettings(): Settings {
@@ -45,14 +53,16 @@ export function getSettings(): Settings {
 
 export function patchSettings(patch: Partial<Settings>): Settings {
   const cur = getSettings();
-  const next: Settings = {
+  const next = normalize({
     ...cur,
     ...patch,
     desktopLyrics: { ...cur.desktopLyrics, ...(patch.desktopLyrics ?? {}) },
-  };
+  });
   cached = next;
   const file = settingsFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(next, null, 2), "utf8");
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
+  fs.renameSync(tmp, file);
   return next;
 }

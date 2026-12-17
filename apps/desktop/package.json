@@ -1,7 +1,7 @@
 {
   "name": "@freetune/desktop",
   "productName": "FreeTune",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "FreeTune 桌面端（Electron）",
   "author": "FreeTune",
@@ -9,8 +9,10 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "package": "electron-builder --win --x64",
+    "package": "electron-builder --win --x64 --publish never",
+    "package:publish": "electron-builder --win --x64 --publish always",
     "preview": "electron-vite preview",
+    "test": "node --test test/",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
   },
   "build": {
@@ -26,10 +28,24 @@
       "package.json"
     ],
     "npmRebuild": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "oynana8023",
+        "repo": "freetune-desktop",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [
         {
           "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -44,6 +60,15 @@
     },
     "portable": {
       "artifactName": "FreeTune-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "FreeTune-${version}-setup.exe",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FreeTune"
     }
   },
   "dependencies": {
@@ -52,6 +77,7 @@
     "axios": "^1.7.9",
     "big-integer": "^1.6.52",
     "crypto-js": "^4.2.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",
     "qs": "^6.13.1",

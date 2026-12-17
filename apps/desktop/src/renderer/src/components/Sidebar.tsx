@@ -1,6 +1,6 @@
-import { Compass, Library, Palette, Plug, Search } from "lucide-react";
+import { Compass, Library, Palette, Plug, Search, Settings as SettingsIcon } from "lucide-react";
 
-export type View = "discover" | "search" | "library" | "plugins" | "appearance";
+export type View = "discover" | "search" | "library" | "plugins" | "appearance" | "settings";
 
 interface Props {
   view: View;
@@ -45,6 +45,15 @@ export function Sidebar({ view, pluginCount, onNavigate }: Props) {
         >
           <Palette size={18} strokeWidth={1.5} aria-hidden />
           <span className="side-text">外观</span>
+        </button>
+        <button
+          type="button"
+          className={`side-item${view === "settings" ? " active" : ""}`}
+          aria-current={view === "settings" ? "page" : undefined}
+          onClick={() => onNavigate("settings")}
+        >
+          <SettingsIcon size={18} strokeWidth={1.5} aria-hidden />
+          <span className="side-text">设置</span>
         </button>
       </div>
       <p className="side-foot num">{pluginCount > 0 ? `${pluginCount} 个音源已就绪` : "正在连接音源…"}</p>

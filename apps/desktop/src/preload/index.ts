@@ -75,6 +75,25 @@ const api = {
   files: {
     pathForFile: (file: File) => webUtils.getPathForFile(file),
   },
+  stats: {
+    record: (item: unknown) => ipcRenderer.invoke("ft:stats:record", item),
+    summary: (range = "week") => ipcRenderer.invoke("ft:stats:summary", range),
+    reset: () => ipcRenderer.invoke("ft:stats:reset"),
+  },
+  app: {
+    info: () => ipcRenderer.invoke("ft:app:info"),
+    reveal: (target: string, filePath?: string) => ipcRenderer.invoke("ft:app:reveal", target, filePath),
+    openExternal: (url: string) => ipcRenderer.invoke("ft:app:open-external", url),
+  },
+  diag: {
+    export: () => ipcRenderer.invoke("ft:diag:export"),
+  },
+  updater: {
+    status: () => ipcRenderer.invoke("ft:updater:status"),
+    check: () => ipcRenderer.invoke("ft:updater:check"),
+    install: () => ipcRenderer.invoke("ft:updater:install"),
+    onStatus: (cb: (status: unknown) => void) => on("ft:updater:status", cb),
+  },
   lyricWin: {
     open: () => ipcRenderer.invoke("ft:lyrics-window:open"),
     close: () => ipcRenderer.invoke("ft:lyrics-window:close"),

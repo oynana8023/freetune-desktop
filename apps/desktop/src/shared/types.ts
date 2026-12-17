@@ -30,6 +30,10 @@ export interface Settings {
   city: City | null;
   activeSkin: string;
   desktopLyrics: DesktopLyricsPrefs;
+  /** 时段主题：白天（6:00–18:00）用 daySkinId，入夜用 nightSkinId */
+  autoTheme: boolean;
+  daySkinId: string;
+  nightSkinId: string;
 }
 
 export interface WeatherDay {
@@ -315,6 +319,110 @@ export interface DesktopLyricsPrefs {
 export interface DesktopLyricLine {
   time: number;
   text: string;
+}
+
+/* ---------- P3 温度：听歌报告 / 设置 / 更新 / 诊断包 ---------- */
+
+export type StatsRange = "week" | "month" | "all";
+
+export interface PlayRecord {
+  key: string;
+  platform: string;
+  id: string;
+  title: string;
+  artist: string;
+  album?: string;
+  artwork?: string;
+  duration: number;
+  at: number;
+}
+
+export interface StatsRecordResult {
+  totalPlays: number;
+  totalSeconds: number;
+}
+
+export interface StatsDayBucket {
+  date: string;
+  label: string;
+  count: number;
+}
+
+export interface StatsTopSong {
+  key: string;
+  platform: string;
+  id: string;
+  title: string;
+  artist: string;
+  artwork?: string;
+  count: number;
+  seconds: number;
+}
+
+export interface StatsTopArtist {
+  name: string;
+  count: number;
+}
+
+export interface StatsSlotBucket {
+  slot: string;
+  label: string;
+  count: number;
+}
+
+export interface StatsSummary {
+  range: StatsRange;
+  plays: number;
+  seconds: number;
+  activeDays: number;
+  days: StatsDayBucket[];
+  topSongs: StatsTopSong[];
+  topArtists: StatsTopArtist[];
+  slots: StatsSlotBucket[];
+  topSlot: string;
+  hint: string;
+  totalPlays: number;
+  totalSeconds: number;
+}
+
+export interface AppInfo {
+  version: string;
+  dataDir: string;
+  logsDir: string;
+  diagnosticsDir: string;
+  isPackaged: boolean;
+  platform: string;
+  arch: string;
+  electron: string;
+  chrome: string;
+  node: string;
+}
+
+export interface DiagResult {
+  path: string;
+  bytes: number;
+  entries: string[];
+  at: number;
+}
+
+export type UpdaterState =
+  | "idle"
+  | "checking"
+  | "available"
+  | "not-available"
+  | "downloading"
+  | "downloaded"
+  | "error"
+  | "dev"
+  | "portable";
+
+export interface UpdaterStatus {
+  state: UpdaterState;
+  currentVersion: string;
+  latestVersion?: string;
+  percent?: number;
+  message?: string;
+  releaseUrl?: string;
 }
 
 export interface DesktopLyricsState {

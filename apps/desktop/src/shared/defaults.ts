@@ -8,3 +8,8 @@ export const DEFAULT_CITY: City = {
   admin1: "重庆市",
   timezone: "Asia/Shanghai",
 };
+
+/** 内置皮肤：白天默认「晨雾」，夜间默认「墨夜」 */
+export const DEFAULT_DAY_SKIN = "morning-fog";
+export const DEFAULT_NIGHT_SKIN = "ink-night";
+

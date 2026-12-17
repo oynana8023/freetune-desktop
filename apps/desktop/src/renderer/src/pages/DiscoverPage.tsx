@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { ArrowRight, Link2, Search } from "lucide-react";
 import type { City, MusicItem, PluginMeta, RecommendTag, TopListGroup, WeatherNow } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
-import { defaultGreeting, pickGreeting, weatherGroupOf } from "../weather/greeting";
+import { useDailyGreeting } from "../weather/useDailyGreeting";
 import { WeatherLine } from "../weather/WeatherLine";
 import { MediaCard } from "../components/MediaCard";
+import { MoodRadio } from "../components/MoodRadio";
 import { platformOf, type DetailTarget } from "../normalize";
 
 const PREFERRED = ["kg-lite", "ne-source", "kg-source", "qq-source", "demo-full"];
@@ -17,6 +18,7 @@ interface Props {
   onPickCity: (city: City) => void;
   onStartSearch: (query: string) => void;
   onOpenImport: () => void;
+  onPlayList: (list: MusicItem[]) => void;
   onOpenDetail: (d: DetailTarget) => void;
 }
 
@@ -34,13 +36,11 @@ export function DiscoverPage({
   onPickCity,
   onStartSearch,
   onOpenImport,
+  onPlayList,
   onOpenDetail,
 }: Props) {
   const [q, setQ] = useState("");
-  const now = new Date();
-  const greeting = weather
-    ? pickGreeting(now, weather.city.name, weatherGroupOf(weather.code, weather.high)).greeting
-    : defaultGreeting(now);
+  const { greeting, line } = useDailyGreeting(weather);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -52,7 +52,7 @@ export function DiscoverPage({
     <div className="page discover">
       <header className="discover-head">
         <h1 className="discover-greeting">{greeting}</h1>
-        <WeatherLine weather={weather} onPickCity={onPickCity} />
+        <WeatherLine weather={weather} line={line} onPickCity={onPickCity} />
       </header>
 
       <form className="discover-search" onSubmit={submit} role="search">
@@ -77,6 +77,7 @@ export function DiscoverPage({
         <span className="discover-quick-hint">粘贴歌曲或歌单的分享链接，自动识别</span>
       </div>
 
+      <MoodRadio plugins={plugins} weather={weather} onPlayList={onPlayList} />
       <RecommendSection plugins={plugins} onOpenDetail={onOpenDetail} />
       <RankSection plugins={plugins} onOpenDetail={onOpenDetail} />
 

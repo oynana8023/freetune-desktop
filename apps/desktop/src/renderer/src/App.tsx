@@ -31,6 +31,7 @@ import { LibraryPage } from "./pages/LibraryPage";
 import { DetailPage } from "./pages/DetailPage";
 import { PluginCenterPage } from "./pages/PluginCenterPage";
 import { AppearancePage } from "./pages/AppearancePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { LocationDialog } from "./weather/LocationDialog";
 
 export default function App() {
@@ -40,7 +41,7 @@ export default function App() {
   const [manifestVersion, setManifestVersion] = useState("");
   const [pluginsError, setPluginsError] = useState(false);
   const [refreshingPlugins, setRefreshingPlugins] = useState(false);
-  const [, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [weather, setWeather] = useState<WeatherNow | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -87,6 +88,15 @@ export default function App() {
     async (id: string) => {
       try {
         const r = unwrap(await window.freetune.skin.apply(id));
+        if (settings?.autoTheme) {
+          const hour = new Date().getHours();
+          const patch = hour >= 6 && hour < 18 ? { daySkinId: id } : { nightSkinId: id };
+          try {
+            setSettings(unwrap(await window.freetune.settings.set(patch)));
+          } catch {
+            // 时段偏好保存失败不影响本次换肤
+          }
+        }
         applySkinState(r.skin);
         setSkins(r.list.skins);
         setActiveSkinId(r.list.activeId);
@@ -95,7 +105,7 @@ export default function App() {
         toast(`切换皮肤失败：${errMessage(e)}`);
       }
     },
-    [applySkinState, toast]
+    [applySkinState, settings?.autoTheme, toast]
   );
 
   const handleImportSkin = useCallback(
@@ -170,6 +180,46 @@ export default function App() {
     };
   }, [applySkinState, refreshSkins, toast]);
 
+  // ---- 时段主题：白天 6–18 点用 daySkinId，其余用 nightSkinId ----
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!settings?.autoTheme) return;
+    const hour = clock.getHours();
+    const desired = hour >= 6 && hour < 18 ? settings.daySkinId : settings.nightSkinId;
+    if (!desired || desired === activeSkinId || !skins.some((s) => s.id === desired)) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const r = unwrap(await window.freetune.skin.apply(desired));
+        if (cancelled) return;
+        applySkinState(r.skin);
+        setSkins(r.list.skins);
+        setActiveSkinId(r.list.activeId);
+      } catch {
+        // 自动换肤失败保持当前皮肤
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [settings?.autoTheme, settings?.daySkinId, settings?.nightSkinId, clock, activeSkinId, skins, applySkinState]);
+
+  const handleAutoTheme = useCallback(
+    async (patch: { autoTheme?: boolean; daySkinId?: string; nightSkinId?: string }) => {
+      try {
+        setSettings(unwrap(await window.freetune.settings.set(patch)));
+      } catch (e) {
+        toast(`保存时段主题失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
+
   // ---- 桌面歌词悬窗 ----
   const [lyricWinOpen, setLyricWinOpen] = useState(false);
 
@@ -220,6 +270,7 @@ export default function App() {
   const clearHistory = useCallback(async () => {
     try {
       applyLibrary(unwrap(await window.freetune.library.clearHistory()));
+      toast("播放历史已清空");
     } catch (e) {
       toast(`清空记录失败：${errMessage(e)}`);
     }
@@ -303,6 +354,23 @@ export default function App() {
     [loadWeather, toast]
   );
 
+  const handleAutoLocate = useCallback(async () => {
+    let city: City = DEFAULT_CITY;
+    let ok = true;
+    try {
+      city = unwrap(await window.freetune.weather.resolveLocation()).city;
+    } catch {
+      ok = false;
+    }
+    try {
+      setSettings(unwrap(await window.freetune.settings.set({ locationConsent: "granted", city })));
+    } catch (e) {
+      toast(`保存设置失败：${errMessage(e)}`);
+    }
+    await loadWeather(city);
+    toast(ok ? `已定位到 ${city.name}` : `定位失败，先使用 ${city.name}`);
+  }, [loadWeather, toast]);
+
   // ---- 播放器 ----
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [queue, setQueue] = useState<MusicItem[]>([]);
@@ -350,6 +418,9 @@ export default function App() {
           .then((r) => {
             if (r.ok) applyLibrary(r.data);
           })
+          .catch(() => {});
+        void window.freetune.stats
+          .record(item)
           .catch(() => {});
       } catch (e) {
         if (token !== playTokenRef.current) return;
@@ -733,6 +804,7 @@ export default function App() {
               }}
               onOpenImport={() => setImportOpen(true)}
               onOpenDetail={openDetail}
+              onPlayList={playList}
             />
           ) : view === "search" ? (
             <SearchPage
@@ -769,16 +841,32 @@ export default function App() {
               onOpenLogin={openLogin}
               onLogout={(p) => void handleLogout(p)}
             />
+          ) : view === "settings" ? (
+            <SettingsPage
+              settings={settings}
+              activeSkin={skin}
+              weather={weather}
+              historyCount={history.length}
+              onPickCity={pickCity}
+              onAutoLocate={handleAutoLocate}
+              onOpenAppearance={() => navigate("appearance")}
+              onClearHistory={clearHistory}
+              onToast={toast}
+            />
           ) : (
             <AppearancePage
               skins={skins}
               activeId={activeSkinId}
               activeSkin={skin}
+              autoTheme={settings?.autoTheme ?? false}
+              daySkinId={settings?.daySkinId ?? "morning-fog"}
+              nightSkinId={settings?.nightSkinId ?? "ink-night"}
               onApply={(id) => void handleApplySkin(id)}
               onImport={() => void handleImportSkin()}
               onImportPath={(p) => void handleImportSkin(p)}
               onExport={(id) => void handleExportSkin(id)}
               onRemove={(id) => void handleRemoveSkin(id)}
+              onAutoTheme={(patch) => void handleAutoTheme(patch)}
             />
           )}
           </div>
