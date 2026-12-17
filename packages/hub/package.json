@@ -1,0 +1,22 @@
+{
+  "name": "@freetune/hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FreeTune 共享契约核心：错误码 / 身份解析 / 能力注册表 / 字段合并 / 取流决策",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.0"
+  }
+}

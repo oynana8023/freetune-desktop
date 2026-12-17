@@ -1,0 +1,77 @@
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { X } from "lucide-react";
+import type { LyricLine } from "../lrc";
+
+interface Props {
+  open: boolean;
+  title: string;
+  loading: boolean;
+  error: string | null;
+  lines: LyricLine[];
+  currentTime: number;
+  onClose: () => void;
+  onSeek: (sec: number) => void;
+}
+
+/** L3 侧抽屉：同步歌词 */
+export function LyricDrawer({ open, title, loading, error, lines, currentTime, onClose, onSeek }: Props) {
+  const activeIndex = useMemo(() => {
+    let idx = -1;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lines[i].time <= currentTime + 0.2) idx = i;
+      else break;
+    }
+    return idx;
+  }, [lines, currentTime]);
+
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (open) activeRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [activeIndex, open, lines]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  let body: ReactNode;
+  if (loading) {
+    body = <p className="drawer-state">正在加载歌词…</p>;
+  } else if (error) {
+    body = <p className="drawer-state">{error}</p>;
+  } else if (!lines.length) {
+    body = <p className="drawer-state">这首歌没有歌词</p>;
+  } else {
+    body = (
+      <div className="lyric-list">
+        {lines.map((line, i) => (
+          <button
+            key={`${line.time}-${i}`}
+            type="button"
+            ref={i === activeIndex ? activeRef : undefined}
+            className={`lyric-line${i === activeIndex ? " is-current" : ""}`}
+            onClick={() => onSeek(line.time)}
+          >
+            {line.text}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <aside className={`drawer${open ? " is-open" : ""}`} aria-label="歌词">
+      <header className="drawer-head">
+        <span className="drawer-title">{title || "歌词"}</span>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭歌词">
+          <X size={16} strokeWidth={1.5} />
+        </button>
+      </header>
+      <div className="drawer-body">{body}</div>
+    </aside>
+  );
+}

@@ -1,0 +1,126 @@
+import type { City, WeatherDay, WeatherNow } from "../shared/types";
+import { DEFAULT_CITY } from "../shared/defaults";
+
+const CHONGQING: City = DEFAULT_CITY;
+
+interface IpWhoResponse {
+  success?: boolean;
+  city?: string;
+  region?: string;
+  country?: string;
+  latitude?: number;
+  longitude?: number;
+  timezone?: { id?: string };
+}
+
+export async function resolveLocationByIp(): Promise<{ city: City; source: "ip" | "fallback" }> {
+  try {
+    const res = await fetch("https://ipwho.is/", { signal: AbortSignal.timeout(6000) });
+    const data = (await res.json()) as IpWhoResponse;
+    if (
+      data.success !== false &&
+      typeof data.latitude === "number" &&
+      typeof data.longitude === "number"
+    ) {
+      const name = (data.city || data.region || data.country || "").trim();
+      if (name) {
+        return {
+          city: {
+            name,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            admin1: data.region,
+            timezone: data.timezone?.id,
+          },
+          source: "ip",
+        };
+      }
+    }
+  } catch {
+    // 落到默认城市
+  }
+  return { city: CHONGQING, source: "fallback" };
+}
+
+interface GeoResult {
+  name: string;
+  latitude: number;
+  longitude: number;
+  admin1?: string;
+  timezone?: string;
+}
+
+export async function geocodeCity(query: string): Promise<City[]> {
+  const q = String(query || "").trim();
+  if (!q) return [];
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=zh&format=json`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`城市搜索失败（${res.status}）`);
+  const data = (await res.json()) as { results?: GeoResult[] };
+  return (data.results ?? []).map((r) => ({
+    name: r.name,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    admin1: r.admin1,
+    timezone: r.timezone,
+  }));
+}
+
+interface ForecastResponse {
+  current?: {
+    temperature_2m?: number;
+    apparent_temperature?: number;
+    weather_code?: number;
+    is_day?: number;
+    wind_speed_10m?: number;
+  };
+  daily?: {
+    time?: string[];
+    weather_code?: number[];
+    temperature_2m_max?: number[];
+    temperature_2m_min?: number[];
+    sunrise?: string[];
+    sunset?: string[];
+    precipitation_probability_max?: (number | null)[];
+  };
+}
+
+export async function fetchWeather(city: City): Promise<WeatherNow> {
+  const params = new URLSearchParams({
+    latitude: String(city.latitude),
+    longitude: String(city.longitude),
+    current: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max",
+    timezone: "auto",
+    forecast_days: "3",
+  });
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`天气服务返回 ${res.status}`);
+  const data = (await res.json()) as ForecastResponse;
+  const cur = data.current ?? {};
+  const daily = data.daily ?? {};
+  const days: WeatherDay[] = (daily.time ?? []).map((date, i) => ({
+    date,
+    code: Number(daily.weather_code?.[i] ?? 0),
+    high: Math.round(Number(daily.temperature_2m_max?.[i] ?? 0)),
+    low: Math.round(Number(daily.temperature_2m_min?.[i] ?? 0)),
+    precipProb: Math.round(Number(daily.precipitation_probability_max?.[i] ?? 0)),
+  }));
+  return {
+    city,
+    temperature: Math.round(Number(cur.temperature_2m ?? 0)),
+    apparent: Math.round(Number(cur.apparent_temperature ?? 0)),
+    code: Number(cur.weather_code ?? 0),
+    isDay: Number(cur.is_day ?? 1) === 1,
+    windSpeed: Number(cur.wind_speed_10m ?? 0),
+    high: days[0]?.high ?? 0,
+    low: days[0]?.low ?? 0,
+    precipProb: days[0]?.precipProb ?? 0,
+    sunrise: daily.sunrise?.[0] ?? "",
+    sunset: daily.sunset?.[0] ?? "",
+    days,
+    updatedAt: Date.now(),
+  };
+}

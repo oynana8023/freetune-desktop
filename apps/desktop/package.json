@@ -1,0 +1,36 @@
+{
+  "name": "@freetune/desktop",
+  "productName": "FreeTune",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FreeTune 桌面端（Electron）",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "dependencies": {
+    "@freetune/hub": "*",
+    "axios": "^1.7.9",
+    "big-integer": "^1.6.52",
+    "crypto-js": "^4.2.0",
+    "lucide-react": "^0.468.0",
+    "qs": "^6.13.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "@types/node": "^22.10.0",
+    "@types/qs": "^6.9.17",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^38.0.0",
+    "electron-vite": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.1.0"
+  }
+}

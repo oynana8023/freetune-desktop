@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "noEmit": true,
+    "paths": {
+      "@freetune/hub": ["../../packages/hub/src/index.ts"]
+    }
+  },
+  "include": ["src/renderer/src", "src/shared"]
+}
