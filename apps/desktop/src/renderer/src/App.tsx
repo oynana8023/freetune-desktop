@@ -19,6 +19,15 @@ import { normalizeLyric, parseCredits, type LyricCredit, type LyricLine } from "
 import { cacheAudioUrl } from "./media";
 import { applySkinVariables, lyricTheme } from "./skin";
 import { pluginHas, type DetailTarget, type MvRequest } from "./normalize";
+import {
+  capKey,
+  capOptions,
+  capSupported,
+  CAP_LABEL,
+  matchOnPlatform,
+  type Cap,
+  type CapOverride,
+} from "./capSource";
 import { Sidebar, type View } from "./components/Sidebar";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { SongMenuProvider } from "./components/SongMenu";
@@ -915,6 +924,40 @@ export default function App() {
   const [lyricTrans, setLyricTrans] = useState<LyricLine[]>([]);
   const [lyricCredits, setLyricCredits] = useState<LyricCredit[]>([]);
   const [switchingSource, setSwitchingSource] = useState(false);
+  // 逐能力换源：按 曲目+能力 记在会话内，换歌不串
+  const [capOverrides, setCapOverrides] = useState<Record<string, CapOverride>>({});
+  const [capBusy, setCapBusy] = useState<string | null>(null);
+  const overrideOf = useCallback(
+    (cap: Cap): CapOverride | undefined => {
+      if (!currentItem || currentItem.platform === "local") return undefined;
+      return capOverrides[capKey(currentItem, cap)];
+    },
+    [currentItem, capOverrides]
+  );
+  const switchCapability = useCallback(
+    async (cap: Cap, platform: string) => {
+      if (!currentItem || currentItem.platform === "local" || capBusy) return;
+      const target = readyPlugins.find((p) => p.platform === platform);
+      if (!target || !capSupported(target, cap)) return;
+      setCapBusy(`${cap}:${platform}`);
+      try {
+        const found = await matchOnPlatform(platform, currentItem, cap);
+        if (!found) {
+          toast(`「${target.name}」没找到这首歌的${CAP_LABEL[cap]}`);
+          return;
+        }
+        setCapOverrides((prev) => ({
+          ...prev,
+          [capKey(currentItem, cap)]: { platform, item: found, sourceName: target.name },
+        }));
+      } catch (e) {
+        toast(`换源失败：${errMessage(e)}`);
+      } finally {
+        setCapBusy(null);
+      }
+    },
+    [capBusy, currentItem, readyPlugins, toast]
+  );
 
   const toggleLyric = useCallback(() => {
     setLyricOpen((v) => !v);
@@ -1071,16 +1114,21 @@ export default function App() {
     [playAt, toast]
   );
 
+  const lyricOverride = overrideOf("lyric");
+  const lyricFetchPlatform = currentItem && currentItem.platform !== "local" ? lyricOverride?.platform ?? currentItem.platform : "";
+  const lyricFetchItem = lyricOverride?.item ?? currentItem;
+  const lyricSourceName = lyricOverride
+    ? lyricOverride.sourceName
+    : currentItem
+      ? plugins.find((p) => p.platform === currentItem.platform)?.name ?? currentItem.platform
+      : "";
+  const lyricOptions = useMemo(
+    () => (currentItem && currentItem.platform !== "local" ? capOptions(plugins, "lyric", [lyricFetchPlatform]) : []),
+    [plugins, currentItem, lyricFetchPlatform]
+  );
+
   useEffect(() => {
-    if (!currentItem) {
-      setLyricLines([]);
-      setLyricTrans([]);
-      setLyricCredits([]);
-      setLyricError(null);
-      setLyricLoading(false);
-      return;
-    }
-    if (currentItem.platform === "local") {
+    if (!currentItem || currentItem.platform === "local" || !lyricFetchPlatform || !lyricFetchItem) {
       setLyricLines([]);
       setLyricTrans([]);
       setLyricCredits([]);
@@ -1096,7 +1144,7 @@ export default function App() {
     setLyricCredits([]);
     void (async () => {
       try {
-        const res = unwrap(await window.freetune.plugins.lyric(currentItem.platform, currentItem));
+        const res = unwrap(await window.freetune.plugins.lyric(lyricFetchPlatform, lyricFetchItem));
         if (cancelled) return;
         const { lines, trans } = normalizeLyric(res?.rawLrc, res?.translation);
         setLyricLines(lines);
@@ -1111,7 +1159,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [currentItem]);
+  }, [currentItem, lyricOverride, lyricFetchPlatform, lyricFetchItem, authVersion]);
 
   // 桌面歌词悬窗状态同步（歌词、进度、主题）
   useEffect(() => {
@@ -1132,7 +1180,20 @@ export default function App() {
   }, [plugins, currentItem]);
 
   const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
-  const canComment = Boolean(currentItem && pluginHas(plugins, currentItem.platform, "comment"));
+  const commentOverride = overrideOf("comment");
+  const mvOverride = overrideOf("mv");
+  const photoOverride = overrideOf("photo");
+  const commentFetchPlatform = currentItem ? commentOverride?.platform ?? currentItem.platform : "";
+  const commentFetchItem = commentOverride?.item ?? currentItem;
+  const commentSourceName = commentOverride?.sourceName ?? currentSourceName;
+  const commentOptions = useMemo(
+    () => (currentItem && currentItem.platform !== "local" ? capOptions(plugins, "comment", [commentFetchPlatform]) : []),
+    [plugins, currentItem, commentFetchPlatform]
+  );
+  const canComment = Boolean(
+    currentItem &&
+      (commentOverride ? pluginHas(plugins, commentOverride.platform, "comment") : pluginHas(plugins, currentItem.platform, "comment"))
+  );
   /** 有 MV 能力且该曲明确带 MV 才显示入口 */
   const itemHasMv = useCallback(
     (it: MusicItem | null | undefined): boolean => {
@@ -1145,7 +1206,7 @@ export default function App() {
     },
     [plugins]
   );
-  const canMv = itemHasMv(currentItem);
+  const canMv = itemHasMv(mvOverride?.item ?? currentItem);
   const upcoming = useMemo(() => {
     if (shuffle || currentIndex < 0 || queue.length <= 1) return [];
     const out: MusicItem[] = [];
@@ -1171,6 +1232,111 @@ export default function App() {
   );
   const loginPlugin = loginPlatform ? plugins.find((p) => p.platform === loginPlatform) ?? null : null;
   const mvSourceName = mvRequest ? plugins.find((p) => p.platform === mvRequest.platform)?.name ?? mvRequest.platform : "";
+  const mvSourceOptions = useMemo(
+    () => (mvRequest?.item ? capOptions(plugins, "mv", [mvRequest.platform]) : []),
+    [plugins, mvRequest]
+  );
+  const switchMvSource = useCallback(
+    async (platform: string) => {
+      const base = mvRequest?.item ?? (currentItem && currentItem.platform !== "local" ? currentItem : null);
+      if (!base || capBusy) return;
+      const target = readyPlugins.find((p) => p.platform === platform);
+      if (!target || !capSupported(target, "mv")) return;
+      setCapBusy(`mv:${platform}`);
+      try {
+        const found = await matchOnPlatform(platform, base, "mv");
+        if (!found) {
+          toast(`「${target.name}」没找到这首歌的 MV`);
+          return;
+        }
+        setCapOverrides((prev) => ({ ...prev, [capKey(base, "mv")]: { platform, item: found, sourceName: target.name } }));
+        setMvRequest({ platform, item: found });
+      } catch (e) {
+        toast(`换源失败：${errMessage(e)}`);
+      } finally {
+        setCapBusy(null);
+      }
+    },
+    [capBusy, currentItem, mvRequest, readyPlugins, toast]
+  );
+
+  // 歌手写真（唱片内页，可逐能力换源）
+  const [railPhotos, setRailPhotos] = useState<{ url: string; label: string }[]>([]);
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoFetchPlatform =
+    currentItem && currentItem.platform !== "local" ? photoOverride?.platform ?? currentItem.platform : "";
+  const photoPlugin = useMemo(
+    () => plugins.find((p) => p.platform === photoFetchPlatform),
+    [plugins, photoFetchPlatform]
+  );
+  const photoCapable = Boolean(photoPlugin?.supportsImages);
+  const photoSourceName = photoOverride?.sourceName ?? photoPlugin?.name ?? "";
+  const photoOptions = useMemo(
+    () => (currentItem && currentItem.platform !== "local" ? capOptions(plugins, "photo", [photoFetchPlatform]) : []),
+    [plugins, currentItem, photoFetchPlatform]
+  );
+  useEffect(() => {
+    if (!currentItem || currentItem.platform === "local" || !photoFetchPlatform || !photoCapable) {
+      setRailPhotos([]);
+      setPhotoError(null);
+      setPhotoLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPhotoLoading(true);
+    setPhotoError(null);
+    setRailPhotos([]);
+    void (async () => {
+      try {
+        let artist = photoOverride?.item ?? null;
+        if (!artist) {
+          const name = currentItem.artist || currentItem.title;
+          if (!name) {
+            if (!cancelled) setRailPhotos([]);
+            return;
+          }
+          const res = unwrap(await window.freetune.plugins.search(photoFetchPlatform, name, 1, "artist"));
+          const list = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
+          const want = name.toLowerCase().trim();
+          const hit =
+            list.find((x) => String(x.title ?? x.name ?? "").toLowerCase().trim() === want) ?? list[0];
+          artist = hit
+            ? ({
+                ...(hit as object),
+                platform: photoFetchPlatform,
+                id: String(hit.id ?? ""),
+                title: String(hit.title ?? name),
+                artist: "",
+                duration: 0,
+              } as MusicItem)
+            : null;
+        }
+        if (!artist) {
+          if (!cancelled) setRailPhotos([]);
+          return;
+        }
+        const res = unwrap(await window.freetune.plugins.artistImages(photoFetchPlatform, artist, 1));
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
+        const list = rows
+          .map((ph, i) => ({
+            url: String(ph.url ?? ph.thumbUrl ?? ph.artwork ?? ""),
+            label: String(ph.title ?? `写真 ${i + 1}`),
+          }))
+          .filter((x) => x.url)
+          .slice(0, 6);
+        setRailPhotos(list);
+      } catch (e) {
+        if (!cancelled) setPhotoError(errMessage(e));
+      } finally {
+        if (!cancelled) setPhotoLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentItem, photoOverride, photoFetchPlatform, photoCapable, authVersion]);
 
   const playFromList = (item: MusicItem, list: MusicItem[]) => {
     const idx = list.indexOf(item);
@@ -1230,7 +1396,14 @@ export default function App() {
               onPlayItem={playFromList}
             />
           ) : view === "free" ? (
-            <FreeListenPage />
+            <FreeListenPage
+              plugins={plugins}
+              activeItemId={currentItem?.id}
+              favoriteKeys={favoriteKeys}
+              onPlay={playFromList}
+              onToggleFavorite={(item) => void toggleFavorite(item)}
+              onOpenDetail={openDetail}
+            />
           ) : view === "search" ? (
             <SearchPage
               plugins={plugins}
@@ -1370,7 +1543,13 @@ export default function App() {
         open={commentOpen}
         elevated={stageOpen}
         item={currentItem}
-        platformName={currentSourceName}
+        sourcePlatform={commentFetchPlatform}
+        sourceItem={commentFetchItem}
+        sourceName={commentSourceName}
+        overrideActive={Boolean(commentOverride)}
+        options={commentOptions}
+        switching={Boolean(capBusy && capBusy.startsWith("comment:"))}
+        onSwitch={(p) => void switchCapability("comment", p)}
         authVersion={authVersion}
         onClose={() => setCommentOpen(false)}
         onNeedLogin={openLogin}
@@ -1403,11 +1582,34 @@ export default function App() {
           onJumpTo={jumpToItem}
           switchingSource={switchingSource}
           onSwitchSource={switchSourceHandler}
+          lyricSourceName={lyricSourceName}
+          lyricOverrideActive={Boolean(lyricOverride)}
+          lyricOptions={lyricOptions}
+          onSwitchLyric={(p) => void switchCapability("lyric", p)}
+          lyricSwitching={Boolean(capBusy && capBusy.startsWith("lyric:"))}
+          photos={railPhotos}
+          photoSourceName={photoSourceName}
+          photoOverrideActive={Boolean(photoOverride)}
+          photoLoading={photoLoading}
+          photoError={photoError}
+          photoOptions={photoOptions}
+          photoCapable={photoCapable}
+          photoSwitching={Boolean(capBusy && capBusy.startsWith("photo:"))}
+          onSwitchPhoto={(p) => void switchCapability("photo", p)}
           queueOpen={queueOpen}
           commentsOpen={commentOpen}
           canComment={canComment}
           desktopLyricsOpen={lyricWinOpen}
-          onOpenMv={canMv && currentItem ? () => openMv({ platform: currentItem.platform, item: currentItem }) : undefined}
+          onOpenMv={
+            canMv && currentItem
+              ? () =>
+                  openMv(
+                    mvOverride
+                      ? { platform: mvOverride.platform, item: mvOverride.item }
+                      : { platform: currentItem.platform, item: currentItem }
+                  )
+              : undefined
+          }
           onClose={closeStage}
           onToggle={togglePlay}
           onPrev={() => step(-1)}
@@ -1427,6 +1629,9 @@ export default function App() {
         <MvTheater
           request={mvRequest}
           sourceName={mvSourceName}
+          sourceOptions={mvSourceOptions}
+          switching={Boolean(capBusy && capBusy.startsWith("mv:"))}
+          onSwitchSource={(p) => void switchMvSource(p)}
           volume={volume}
           authVersion={authVersion}
           onClose={closeMv}

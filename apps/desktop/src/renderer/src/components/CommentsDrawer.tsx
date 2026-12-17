@@ -4,12 +4,21 @@ import type { MusicComment, MusicItem } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
 import { fmtCount, fmtCommentDate } from "../format";
 import { coverSrc } from "../media";
+import type { SourceOption } from "../capSource";
+import { SourceSwitch } from "./SourceSwitch";
 
 interface Props {
   open: boolean;
   elevated?: boolean;
   item: MusicItem | null;
-  platformName: string;
+  /** 评论实际取数的源与曲目（换源后为匹配到的曲目） */
+  sourcePlatform?: string;
+  sourceItem?: MusicItem | null;
+  sourceName: string;
+  overrideActive?: boolean;
+  options?: SourceOption[];
+  switching?: boolean;
+  onSwitch?: (platform: string) => void;
   authVersion: number;
   onClose: () => void;
   onNeedLogin: (platform: string) => void;
@@ -20,8 +29,22 @@ function mergeComments(prev: MusicComment[], next: MusicComment[]): MusicComment
   return [...prev, ...next.filter((c) => !seen.has(String(c.id)))];
 }
 
-/** L3 侧抽屉：歌曲评论（分页加载，AUTH_REQUIRED 引导登录） */
-export function CommentsDrawer({ open, elevated = false, item, platformName, authVersion, onClose, onNeedLogin }: Props) {
+/** L3 侧抽屉：歌曲评论（分页加载，AUTH_REQUIRED 引导登录；可逐能力换源） */
+export function CommentsDrawer({
+  open,
+  elevated = false,
+  item,
+  sourcePlatform,
+  sourceItem,
+  sourceName,
+  overrideActive = false,
+  options = [],
+  switching = false,
+  onSwitch,
+  authVersion,
+  onClose,
+  onNeedLogin,
+}: Props) {
   const [comments, setComments] = useState<MusicComment[]>([]);
   const [isEnd, setIsEnd] = useState(true);
   const [page, setPage] = useState(1);
@@ -32,6 +55,10 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
   const seqRef = useRef(0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
+  const fetchItem = sourceItem ?? item;
+  const fetchPlatform = sourcePlatform || item?.platform || "";
+  const canFetch = Boolean(fetchItem && fetchPlatform && fetchPlatform !== "local");
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -41,19 +68,11 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  useEffect(() => {
-    if (!open || !item) return;
-    const token = ++seqRef.current;
-    setComments([]);
-    setPage(1);
-    setIsEnd(true);
-    setError(null);
-    setErrorCode(null);
-    setLoading(true);
-    if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    void (async () => {
+  const loadFirst = useCallback(
+    async (token: number) => {
+      if (!canFetch || !fetchItem) return;
       try {
-        const res = unwrap(await window.freetune.plugins.comments(item.platform, item, 1));
+        const res = unwrap(await window.freetune.plugins.comments(fetchPlatform, fetchItem, 1));
         if (token !== seqRef.current) return;
         setComments(Array.isArray(res?.data) ? res.data : []);
         setIsEnd(res?.isEnd !== false);
@@ -64,16 +83,34 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
       } finally {
         if (token === seqRef.current) setLoading(false);
       }
-    })();
-  }, [open, item, authVersion]);
+    },
+    [canFetch, fetchPlatform, fetchItem]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const token = ++seqRef.current;
+    setComments([]);
+    setPage(1);
+    setIsEnd(true);
+    setError(null);
+    setErrorCode(null);
+    if (!canFetch) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    void loadFirst(token);
+  }, [open, fetchItem, fetchPlatform, canFetch, authVersion, loadFirst]);
 
   const loadMore = useCallback(async () => {
-    if (!item || loading || loadingMore || isEnd) return;
+    if (!canFetch || !fetchItem || loading || loadingMore || isEnd) return;
     const token = seqRef.current;
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const res = unwrap(await window.freetune.plugins.comments(item.platform, item, next));
+      const res = unwrap(await window.freetune.plugins.comments(fetchPlatform, fetchItem, next));
       if (token !== seqRef.current) return;
       const more = Array.isArray(res?.data) ? res.data : [];
       setComments((prev) => mergeComments(prev, more));
@@ -86,30 +123,16 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
     } finally {
       setLoadingMore(false);
     }
-  }, [item, loading, loadingMore, isEnd, page]);
+  }, [canFetch, fetchItem, fetchPlatform, loading, loadingMore, isEnd, page]);
 
   const needsLogin = Boolean(errorCode && errorCode.startsWith("AUTH_"));
   const retry = () => {
-    if (!item) return;
+    if (!canFetch || !fetchItem) return;
     const token = ++seqRef.current;
     setError(null);
     setErrorCode(null);
     setLoading(true);
-    void (async () => {
-      try {
-        const res = unwrap(await window.freetune.plugins.comments(item.platform, item, 1));
-        if (token !== seqRef.current) return;
-        setComments(mergeComments(comments, Array.isArray(res?.data) ? res.data : []));
-        setPage(1);
-        setIsEnd(res?.isEnd !== false);
-      } catch (e) {
-        if (token !== seqRef.current) return;
-        setError(errMessage(e));
-        setErrorCode(e instanceof ApiError ? e.code : null);
-      } finally {
-        if (token === seqRef.current) setLoading(false);
-      }
-    })();
+    void loadFirst(token);
   };
 
   return (
@@ -123,23 +146,35 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
           评论{comments.length > 0 ? ` · ${comments.length}` : ""}
           {item ? <span className="drawer-sub"> · {item.title}</span> : null}
         </span>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭评论">
-          <X size={16} strokeWidth={1.5} />
-        </button>
+        <span className="drawer-head-actions">
+          {overrideActive && sourceName && <span className="cap-source-tag">来自 {sourceName} 源</span>}
+          {item && canFetch && onSwitch && (
+            <SourceSwitch options={options} onPick={onSwitch} busy={switching} />
+          )}
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭评论">
+            <X size={16} strokeWidth={1.5} />
+          </button>
+        </span>
       </header>
       <div className="drawer-body" ref={bodyRef}>
         {!item ? (
           <p className="drawer-state">播放一首歌后，这里会显示它的评论。</p>
+        ) : !canFetch ? (
+          <div className="drawer-state">
+            <MessageCircle size={18} strokeWidth={1.5} aria-hidden />
+            <p>当前音源不提供评论，可换源后查看。</p>
+            {onSwitch && <SourceSwitch options={options} onPick={onSwitch} busy={switching} align="left" />}
+          </div>
         ) : loading ? (
           <p className="drawer-state" role="status">
             正在取评论…
           </p>
         ) : error && comments.length === 0 ? (
           <div className="drawer-state is-error" role="alert">
-            <p>{error}</p>
+            <p>获取失败：{error}</p>
             <div className="state-actions">
               {needsLogin ? (
-                <button type="button" className="btn-quiet" onClick={() => onNeedLogin(item.platform)}>
+                <button type="button" className="btn-quiet" onClick={() => onNeedLogin(fetchPlatform)}>
                   去登录
                 </button>
               ) : (
@@ -147,12 +182,14 @@ export function CommentsDrawer({ open, elevated = false, item, platformName, aut
                   重试
                 </button>
               )}
+              {onSwitch && <SourceSwitch options={options} onPick={onSwitch} busy={switching} align="left" />}
             </div>
           </div>
         ) : comments.length === 0 ? (
           <div className="drawer-state">
             <MessageCircle size={18} strokeWidth={1.5} aria-hidden />
-            <p>{platformName} 的这首歌还没有评论。</p>
+            <p>还没有评论</p>
+            {overrideActive && sourceName && <p className="cap-source-note">来自 {sourceName} 源</p>}
           </div>
         ) : (
           <>

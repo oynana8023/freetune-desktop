@@ -4,10 +4,15 @@ import type { MvItem } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
 import { fmtTime } from "../format";
 import type { MvRequest } from "../normalize";
+import type { SourceOption } from "../capSource";
+import { SourceSwitch } from "./SourceSwitch";
 
 interface Props {
   request: MvRequest;
   sourceName: string;
+  sourceOptions?: SourceOption[];
+  switching?: boolean;
+  onSwitchSource?: (platform: string) => void;
   volume: number;
   authVersion: number;
   onClose: () => void;
@@ -19,7 +24,17 @@ type Step = "resolving" | "ready" | "error";
 const AUTH_CODES = new Set(["AUTH_REQUIRED", "AUTH_EXPIRED"]);
 
 /** L2.5 MV 剧场：中性深色遮罩 + 16:9 舞台；进入前由 App 暂停当前歌曲并记位，关闭后续播 */
-export function MvTheater({ request, sourceName, volume, authVersion, onClose, onNeedLogin }: Props) {
+export function MvTheater({
+  request,
+  sourceName,
+  sourceOptions = [],
+  switching = false,
+  onSwitchSource,
+  volume,
+  authVersion,
+  onClose,
+  onNeedLogin,
+}: Props) {
   const [mv, setMv] = useState<MvItem | null>(null);
   const [src, setSrc] = useState("");
   const [step, setStep] = useState<Step>("resolving");
@@ -208,6 +223,9 @@ export function MvTheater({ request, sourceName, volume, authVersion, onClose, o
                   <button type="button" className="mv-btn is-primary" onClick={() => setRetryKey((k) => k + 1)}>
                     重试
                   </button>
+                )}
+                {request.item && onSwitchSource && (
+                  <SourceSwitch options={sourceOptions} onPick={onSwitchSource} busy={switching} align="left" />
                 )}
                 <button
                   type="button"

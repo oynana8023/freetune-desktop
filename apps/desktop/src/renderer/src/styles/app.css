@@ -5567,3 +5567,314 @@ select {
     height: 200px;
   }
 }
+/* ============================================================
+   v0.4 P4：免费听 + 逐能力换源
+   ============================================================ */
+
+.free-head {
+  align-items: center;
+}
+
+.free-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 360px;
+  min-width: 220px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-instant) var(--ease);
+}
+
+.free-search:focus-within {
+  border-color: var(--accent);
+}
+
+.free-search-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.free-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.free-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.free-search-clear {
+  flex: none;
+}
+
+.free-search-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  font-size: var(--fs-sm);
+}
+
+.free-listen .chip-bar {
+  margin: 14px 0 4px;
+}
+
+.free-count {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.free-note {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.free-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 120px;
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.free-state p {
+  margin: 0;
+}
+
+.free-state.is-error p {
+  color: var(--danger);
+}
+
+.free-state .btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.free-state-inline {
+  margin: 12px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.free-listen .discover-recs-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.free-listen .song-row.is-skeleton {
+  pointer-events: none;
+  gap: 12px;
+}
+
+.free-listen .song-row.is-skeleton .sk-line {
+  margin-top: 0;
+}
+
+/* ---------- 逐能力换源 ---------- */
+
+.source-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.source-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.source-switch-btn:hover:not(:disabled) {
+  color: var(--accent-text);
+  background: var(--hover);
+}
+
+.source-switch-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 60;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.source-switch-menu.is-left {
+  left: 0;
+  right: auto;
+}
+
+.source-switch-opt {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background var(--dur-instant) var(--ease);
+}
+
+.source-switch-opt:hover {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.cap-source-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cap-source-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.cap-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+}
+
+.cap-inline-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.drawer-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stage-lyric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+  margin-bottom: 6px;
+}
+
+.stage-lyric-head .stage-credit-line {
+  margin: 0;
+}
+
+.stage-lyric-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.stage-lyric-source .cap-source-tag {
+  height: 22px;
+}
+
+.stage-lyric-empty .state-actions {
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 唱片内页 · 歌手写真 ---------- */
+
+.rail-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rail-head-row .rail-heading {
+  margin: 0;
+  margin-right: auto;
+}
+
+.rail-photo-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-photo {
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--accent-tint);
+}
+
+.rail-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rail-photo-state p {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.rail-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 1179px) {
+  .free-listen .discover-recs-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

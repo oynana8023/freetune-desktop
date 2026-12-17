@@ -23,7 +23,9 @@ import type { MusicItem } from "../../../shared/types";
 import { alignTranslations, type LyricCredit, type LyricLine } from "../lrc";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
+import type { SourceOption } from "../capSource";
 import { SeekBar } from "./SeekBar";
+import { SourceSwitch } from "./SourceSwitch";
 import { StageRail } from "./StageRail";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -59,6 +61,20 @@ interface Props {
   playlists?: { id: string; name: string }[];
   hasWallpaper?: boolean;
   switchingSource?: boolean;
+  lyricSourceName?: string;
+  lyricOverrideActive?: boolean;
+  lyricOptions?: SourceOption[];
+  onSwitchLyric?: (platform: string) => void;
+  lyricSwitching?: boolean;
+  photos?: { url: string; label: string }[];
+  photoSourceName?: string;
+  photoOverrideActive?: boolean;
+  photoLoading?: boolean;
+  photoError?: string | null;
+  photoOptions?: SourceOption[];
+  photoCapable?: boolean;
+  photoSwitching?: boolean;
+  onSwitchPhoto?: (platform: string) => void;
   queueOpen: boolean;
   desktopLyricsOpen: boolean;
   commentsOpen: boolean;
@@ -104,6 +120,20 @@ export function NowPlaying(props: Props) {
     playlists = [],
     hasWallpaper = false,
     switchingSource = false,
+    lyricSourceName = "",
+    lyricOverrideActive = false,
+    lyricOptions = [],
+    onSwitchLyric,
+    lyricSwitching = false,
+    photos = [],
+    photoSourceName = "",
+    photoOverrideActive = false,
+    photoLoading = false,
+    photoError = null,
+    photoOptions = [],
+    photoCapable = false,
+    photoSwitching = false,
+    onSwitchPhoto,
     queueOpen,
     desktopLyricsOpen,
     commentsOpen,
@@ -240,12 +270,15 @@ export function NowPlaying(props: Props) {
   } else if (lyricError) {
     lyricBody = (
       <div className="stage-lyric-empty">
-        <p className="stage-lyric-state">{lyricError}</p>
-        {item && onSwitchSource && (
-          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
-            {switchingSource ? "正在找其他音源…" : "换个源试试"}
-          </button>
-        )}
+        <p className="stage-lyric-state">获取失败：{lyricError}</p>
+        <div className="state-actions">
+          {item && onSwitchLyric && <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} align="left" />}
+          {item && onSwitchSource && (
+            <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+              {switchingSource ? "正在找其他音源…" : "换个音源试试"}
+            </button>
+          )}
+        </div>
       </div>
     );
   } else if (!lyricLines.length) {
@@ -258,10 +291,15 @@ export function NowPlaying(props: Props) {
               : "这首歌没有歌词，先听一会儿。"
             : "还没有在播放的歌。"}
         </p>
-        {item && item.platform !== "local" && onSwitchSource && (
-          <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
-            {switchingSource ? "正在找其他音源…" : "换个源试试"}
-          </button>
+        {item && item.platform !== "local" && (
+          <div className="state-actions">
+            {onSwitchLyric && <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} align="left" />}
+            {onSwitchSource && (
+              <button type="button" className="btn-quiet" onClick={onSwitchSource} disabled={switchingSource}>
+                {switchingSource ? "正在找其他音源…" : "换个音源试试"}
+              </button>
+            )}
+          </div>
         )}
       </div>
     );
@@ -407,7 +445,16 @@ export function NowPlaying(props: Props) {
             </div>
             <h1 className="stage-title">{item.title}</h1>
             <p className="stage-artist">{item.artist}</p>
-            {metaLine && <p className="stage-metaline">{metaLine}</p>}
+            {(metaLine || (item.platform !== "local" && onSwitchSource)) && (
+              <p className="stage-metaline">
+                {metaLine}
+                {item.platform !== "local" && onSwitchSource && (
+                  <button type="button" className="btn-quiet cap-inline-btn" onClick={onSwitchSource} disabled={switchingSource}>
+                    {switchingSource ? "换源中…" : "换源"}
+                  </button>
+                )}
+              </p>
+            )}
             <div className="stage-actions">
               <button
                 type="button"
@@ -461,7 +508,19 @@ export function NowPlaying(props: Props) {
         )}
 
         <section className="stage-right" aria-label="歌词">
-          {creditLine && <p className="stage-credit-line">{creditLine}</p>}
+          {(creditLine || (item && item.platform !== "local")) && (
+            <div className="stage-lyric-head">
+              {creditLine && <p className="stage-credit-line">{creditLine}</p>}
+              {item && item.platform !== "local" && (lyricOverrideActive || (lyricOptions?.length ?? 0) > 0) && (
+                <span className="stage-lyric-source">
+                  {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : ""}
+                  {onSwitchLyric && (
+                    <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} label="换歌词源" />
+                  )}
+                </span>
+              )}
+            </div>
+          )}
           {lyricBody}
         </section>
 
@@ -474,6 +533,15 @@ export function NowPlaying(props: Props) {
             upcoming={upcoming}
             shuffle={shuffle}
             onJump={onJumpTo}
+            photos={photos}
+            photoSourceName={photoSourceName}
+            photoOverrideActive={photoOverrideActive}
+            photoLoading={photoLoading}
+            photoError={photoError}
+            photoOptions={photoOptions}
+            photoCapable={photoCapable}
+            photoSwitching={photoSwitching}
+            onSwitchPhoto={onSwitchPhoto}
           />
         )}
       </div>
