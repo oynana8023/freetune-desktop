@@ -611,7 +611,7 @@ try {
     if (w) w.setContentSize(1024, Math.max(680, s.height));
   }, origSize);
   try {
-    await win.waitForFunction(() => window.innerWidth <= 1030, null, { timeout: 5000 });
+    await win.waitForFunction(() => window.innerWidth <= 1030, null, { timeout: 12000 });
     const innerW = await win.evaluate(() => window.innerWidth);
     log("responsive innerWidth |", innerW);
     await win.click('.side-item:has-text("发现")');

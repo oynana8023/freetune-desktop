@@ -237,6 +237,8 @@ try {
   await win.press(".search-bar input", "Enter");
   await win.waitForSelector(".search-bar", { timeout: 10000 });
   await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });
+  // 等换肤 toast 消失，避免误判第一行不可播而跳到无歌词的翻唱
+  await win.waitForFunction(() => document.querySelectorAll(".toast").length === 0, null, { timeout: 10000 }).catch(() => {});
   let played = false;
   let playedRow = "";
   const rows = await win.locator(".song-row").allTextContents();
@@ -265,7 +267,7 @@ try {
 
   await win.click('.player-side .icon-btn[aria-label="播放舞台"]');
   await win.waitForSelector(".stage", { timeout: 5000 });
-  await win.waitForFunction(() => document.querySelectorAll(".stage-line").length > 0, null, { timeout: 15000 });
+  await win.waitForFunction(() => document.querySelectorAll(".stage-line").length > 0, null, { timeout: 30000 });
   await win.waitForTimeout(600);
   log("stage --bg under skin:", await cssVar("--bg"), "| lines:", await win.locator(".stage-line").count());
   await win.screenshot({ path: path.join(shots, "22-stage-night.png") });

@@ -194,9 +194,30 @@ try {
 
   // 换一批
   expect(!(await win.locator(".mood-sec .mood-refresh").isDisabled()), "选过心情后「换一批」可用");
+  const firstTitleBefore = (await win.locator(".player-title").innerText()).trim();
   await win.locator(".mood-sec .mood-refresh").click();
-  await win.waitForFunction(() => /正在为你找/.test(document.querySelector(".mood-status")?.textContent || ""), null, { timeout: 4000 }).catch(() => {});
+  // 新旧批次成功文案相同，必须等到进入加载态或当前曲目已变化，避免匹配到旧的「已为你放上」
+  await win.waitForFunction(
+    (prev) => {
+      const st = document.querySelector(".mood-status")?.textContent || "";
+      const title = (document.querySelector(".player-title")?.textContent || "").trim();
+      return /正在为你找/.test(st) || Boolean(title && title !== prev);
+    },
+    firstTitleBefore,
+    { timeout: 45000 }
+  );
   await win.waitForFunction(() => /已为你放上|没找到/.test(document.querySelector(".mood-status")?.textContent || ""), null, { timeout: 45000 });
+  // playAt 取流并起播成功后才提交新队列，等当前曲目切到新批次首曲再读队列
+  if (/已为你放上/.test(await win.locator(".mood-status").innerText())) {
+    await win.waitForFunction(
+      (prev) => {
+        const title = (document.querySelector(".player-title")?.textContent || "").trim();
+        return Boolean(title && title !== prev);
+      },
+      firstTitleBefore,
+      { timeout: 45000 }
+    );
+  }
   await win.waitForTimeout(400);
   const moodStatus2 = clean(await win.locator(".mood-status").innerText());
   let queueSig2 = "";

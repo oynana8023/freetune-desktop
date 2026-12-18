@@ -142,7 +142,7 @@ function checkContrast(label, skin) {
 
 /* ---------- 离线资产：新 Logo ---------- */
 const res = path.join(appRoot, "resources");
-for (const f of ["icon.ico", "icon.png", "icon-256.png", "tray.png", "installerHeader.png", "installerSidebar.png", "uninstallerSidebar.png"]) {
+for (const f of ["icon.ico", "icon.png", "icon-256.png", "tray.png", "installerHeader.bmp", "installerSidebar.bmp", "uninstallerSidebar.bmp", "installer.nsh"]) {
   const p = path.join(res, f);
   expect(fs.existsSync(p) && fs.statSync(p).size > 0, `资源存在：${f}`);
 }

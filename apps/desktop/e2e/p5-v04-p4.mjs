@@ -27,7 +27,7 @@ const expect = (cond, msg) => {
 
 /* ---- 离线资产检查：P6 图标与安装向导图 ---- */
 const res = path.join(appRoot, "resources");
-for (const f of ["icon.ico", "icon.png", "tray.png", "installerHeader.png", "installerSidebar.png", "uninstallerSidebar.png"]) {
+for (const f of ["icon.ico", "icon.png", "tray.png", "installerHeader.bmp", "installerSidebar.bmp", "uninstallerSidebar.bmp", "installer.nsh"]) {
   const p = path.join(res, f);
   expect(fs.existsSync(p) && fs.statSync(p).size > 0, `资源存在：${f}`);
 }

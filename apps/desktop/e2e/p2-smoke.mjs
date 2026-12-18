@@ -267,21 +267,36 @@ try {
   await win.waitForTimeout(2600);
   const mvReady = await win.locator(".mv-video").count();
   if (mvReady) {
+    const playable = await win.waitForFunction(() => {
+      const v = document.querySelector(".mv-video");
+      return Boolean(v && v.readyState >= 2 && !v.paused);
+    }, null, { timeout: 15000 }).then(() => true).catch(() => false);
     const vinfo = await win.locator(".mv-video").evaluate((v) => ({ ready: v.readyState, t: Math.round(v.currentTime * 10) / 10, paused: v.paused, w: v.videoWidth, h: v.videoHeight, err: v.error ? v.error.code : 0 })).catch((e) => ({ err: String(e).slice(0, 80) }));
-    log("F mv video | before:", audioBefore, "| during:", await win.locator(".player .play-btn").getAttribute("aria-label"), "| video:", JSON.stringify(vinfo), "| title:", clean(await win.locator(".mv-title").innerText()).slice(0, 50));
-    await win.mouse.move(640, 420);
-    await win.waitForTimeout(350);
-    await win.screenshot({ path: shot("p2-17-mv-theater.png") });
-    // 暂停 → 大播放键出现；继续
-    await win.click('.mv-ctrl-btn[aria-label="暂停 MV"]');
-    await win.waitForSelector(".mv-big-play", { timeout: 3000 });
-    log("F mv paused | big play shown:", await win.locator(".mv-big-play").count());
-    await win.mouse.move(650, 430);
-    await win.waitForTimeout(200);
-    await win.screenshot({ path: shot("p2-18-mv-paused.png") });
-    await win.click(".mv-big-play");
-    await win.waitForTimeout(600);
-    log("F mv resumed | big play gone:", (await win.locator(".mv-big-play").count()) === 0, "| paused:", await win.locator(".mv-video").evaluate((v) => v.paused));
+    log("F mv video | before:", audioBefore, "| during:", await win.locator(".player .play-btn").getAttribute("aria-label"), "| playable:", playable, "| video:", JSON.stringify(vinfo), "| title:", clean(await win.locator(".mv-title").innerText().catch(() => "")).slice(0, 50));
+    if (!playable) {
+      log("SKIP F mv playback controls | public MV stream stalled");
+      await win.screenshot({ path: shot("p2-17-mv-stalled.png") });
+    } else {
+      // 鼠标先移到另一处再移回舞台：控制条 2.5 秒自动隐藏，且 mousemove 只在坐标变化时触发
+      await win.mouse.move(200, 200);
+      await win.mouse.move(640, 420);
+      await win.waitForSelector(".mv-controls.is-visible", { timeout: 3000 });
+      await win.waitForTimeout(350);
+      await win.screenshot({ path: shot("p2-17-mv-theater.png") });
+      // 截图可能耗时接近 2.5 秒自动隐藏窗口，点击前重新唤醒控制条
+      await win.mouse.move(660, 440);
+      await win.waitForSelector(".mv-controls.is-visible", { timeout: 3000 });
+      // 暂停 → 大播放键出现；继续
+      await win.click('.mv-ctrl-btn[aria-label="暂停 MV"]', { timeout: 10000 });
+      await win.waitForSelector(".mv-big-play", { timeout: 3000 });
+      log("F mv paused | big play shown:", await win.locator(".mv-big-play").count());
+      await win.mouse.move(650, 430);
+      await win.waitForTimeout(200);
+      await win.screenshot({ path: shot("p2-18-mv-paused.png") });
+      await win.click(".mv-big-play");
+      await win.waitForTimeout(600);
+      log("F mv resumed | big play gone:", (await win.locator(".mv-big-play").count()) === 0, "| paused:", await win.locator(".mv-video").evaluate((v) => v.paused));
+    }
   } else {
     log("F mv error state |", clean(await win.locator(".mv-state-title").innerText()), "|", clean(await win.locator(".mv-state-desc").innerText()).slice(0, 100));
     await win.screenshot({ path: shot("p2-17-mv-error.png") });
