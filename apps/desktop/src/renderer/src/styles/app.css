@@ -46,6 +46,9 @@
   --fs-2xl: 28px;
   --fs-3xl: 40px;
 
+  /* 自定义标题栏高度：与主进程 titleBarOverlay.height 保持一致 */
+  --titlebar-h: 36px;
+
   /* 字体：系统优先，不联网拉字体 */
   --font: "MiSans", "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei UI",
     "Segoe UI", system-ui, sans-serif;
@@ -118,6 +121,27 @@ select {
 }
 
 /* ---------- 骨架布局 ---------- */
+
+/* 自绘标题条：原生标题栏已隐藏，系统窗口按钮以 overlay 形式盖在右上角，
+   overlay 底色由主进程随皮肤同步；此条只负责拖拽与静默品牌名。 */
+.titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  height: var(--titlebar-h);
+  padding: 0 150px 0 22px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font-ui, var(--font));
+  font-size: var(--fs-xs);
+  letter-spacing: 0.2px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
 
 .app {
   display: flex;
@@ -1173,7 +1197,7 @@ select {
 
 .drawer {
   position: fixed;
-  top: 0;
+  top: var(--titlebar-offset, 36px);
   right: 0;
   bottom: 72px;
   z-index: 40;
@@ -1420,7 +1444,7 @@ select {
 
 .stage {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-offset, 36px) 0 0 0;
   z-index: 50;
   display: flex;
   flex-direction: column;
@@ -3284,7 +3308,7 @@ select {
 
 .mv-theater {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-offset, 36px) 0 0 0;
   z-index: 65;
   display: flex;
   flex-direction: column;
@@ -6151,6 +6175,9 @@ select {
 
 .app {
   zoom: var(--ui-scale, 1);
+  /* 为自绘标题条让出高度；除以 ui-scale 抵消 zoom，使物理高度恒等于标题条 */
+  --titlebar-offset: calc(var(--titlebar-h) / var(--ui-scale, 1));
+  padding-top: var(--titlebar-offset);
 }
 
 body {

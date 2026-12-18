@@ -233,6 +233,7 @@ try {
       return {
         stageTop: stage?.scrollTop ?? -1,
         stageRectTop: stage ? Math.round(stage.getBoundingClientRect().top) : -999,
+        titlebarH: Math.round(document.querySelector(".titlebar")?.getBoundingClientRect().height ?? -1),
         lyricsTop: lyrics?.scrollTop ?? -1,
         contentTop: content?.scrollTop ?? -1,
         docTop: document.scrollingElement?.scrollTop ?? -1,
@@ -250,7 +251,8 @@ try {
   expect(scrollGuard.lyricsTop > 0, "歌词容器随播放滚动");
   expect(
     scrollGuard.stageTop === 0 &&
-      scrollGuard.stageRectTop === 0 &&
+      scrollGuard.titlebarH > 0 &&
+      scrollGuard.stageRectTop === scrollGuard.titlebarH &&
       scrollGuard.contentTop === 0 &&
       scrollGuard.docTop === 0 &&
       scrollGuard.bodyTop === 0 &&
@@ -301,6 +303,14 @@ try {
     () =>
       document.documentElement.style.getPropertyValue("--lyric-size").trim() === "28px" &&
       !document.documentElement.style.getPropertyValue("--lyric-color").trim(),
+    null,
+    { timeout: 5000 }
+  );
+  await win.waitForFunction(
+    () => {
+      const cur = document.querySelector(".lyric-line.is-current, .stage-line.is-current");
+      return Boolean(cur) && getComputedStyle(cur).color !== "rgb(61, 90, 128)";
+    },
     null,
     { timeout: 5000 }
   );

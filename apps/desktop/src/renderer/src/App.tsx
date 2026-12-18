@@ -2052,6 +2052,9 @@ export default function App() {
 
   return (
     <SongMenuProvider api={menuApi}>
+    <div className="titlebar" aria-hidden="true">
+      <span className="titlebar-name">FreeTune</span>
+    </div>
     <div
       className="app"
       data-scheme={skin?.scheme ?? "light"}

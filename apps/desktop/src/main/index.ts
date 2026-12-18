@@ -146,14 +146,40 @@ function refreshPlugins() {
     });
 }
 
+const TITLEBAR_HEIGHT = 36;
+
+function titleBarColors(skin: ResolvedSkin): { color: string; symbolColor: string } {
+  return { color: skin.tokens.background, symbolColor: skin.tokens.textSecondary };
+}
+
+/** 窗口按钮 overlay 由系统绘制，但底色/图标色由我们控制：跟随当前皮肤同步 */
+function applyTitleBarTheme(skin: ResolvedSkin): void {
+  if (process.platform === "darwin") return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setTitleBarOverlay({ ...titleBarColors(skin), height: TITLEBAR_HEIGHT });
+}
+
 function createWindow(): void {
+  let initialSkin: ResolvedSkin | null = null;
+  try {
+    initialSkin = getActiveSkin();
+  } catch {
+    initialSkin = null;
+  }
+  const initialColors = initialSkin ? titleBarColors(initialSkin) : { color: "#F6F8F7", symbolColor: "#5C6B67" };
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: "#F6F8F7",
+    backgroundColor: initialColors.color,
     title: "FreeTune",
+    ...(process.platform === "darwin"
+      ? { titleBarStyle: "hiddenInset" as const }
+      : {
+          titleBarStyle: "hidden" as const,
+          titleBarOverlay: { ...initialColors, height: TITLEBAR_HEIGHT },
+        }),
     icon: path.join(app.getAppPath(), "resources", "icon.ico"),
     show: false,
     autoHideMenuBar: true,
@@ -486,6 +512,7 @@ function registerIpc(): void {
 }
 
 function broadcastSkin(skin: ResolvedSkin): void {
+  applyTitleBarTheme(skin);
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:skin:changed", skin);
 }
 

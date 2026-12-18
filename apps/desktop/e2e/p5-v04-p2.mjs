@@ -97,24 +97,39 @@ try {
     const root = document.documentElement;
     const el = document.querySelector(".stage-wash");
     const s = el ? getComputedStyle(el) : null;
+    const bar = document.querySelector(".titlebar");
+    const barStyle = bar ? getComputedStyle(bar) : null;
     return {
       scheme: root.dataset.skinScheme || "",
       opacity: s ? Number(s.opacity) : -1,
       filter: s?.filter || "",
+      titlebarBg: barStyle?.backgroundColor || "",
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      titlebarH: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
+      titlebarDrag: barStyle?.getPropertyValue("-webkit-app-region") || "",
+      titlebarTop: bar ? Math.round(bar.getBoundingClientRect().top) : -1,
     };
   });
   log("B light wash |", JSON.stringify(lightWash));
   expect(lightWash.scheme === "light", "晨雾主题写入 data-skin-scheme=light");
   expect(lightWash.opacity > 0 && lightWash.opacity <= 0.1, `晨雾舞台雾面层为浅色强度（opacity=${lightWash.opacity}）`);
   expect(/brightness/.test(lightWash.filter), "晨雾舞台雾面层做提亮处理");
+  expect(lightWash.titlebarH === 36 && lightWash.titlebarTop === 0, "自绘标题条高 36 且贴顶");
+  expect(lightWash.titlebarBg === lightWash.bodyBg, "晨雾标题条底色与界面底色一致");
+  expect(lightWash.titlebarDrag === "drag", "标题条可拖拽窗口");
 
   const prevSkin = await win.evaluate(() => document.documentElement.dataset.skin || "morning-fog");
   try {
     await win.evaluate(() => window.freetune.skin.apply("ink-night"));
     await win.waitForFunction(() => document.documentElement.dataset.skinScheme === "dark", null, { timeout: 5000 });
-    const darkOpacity = await win.evaluate(() => Number(getComputedStyle(document.querySelector(".stage-wash")).opacity));
-    log("B dark wash | opacity:", darkOpacity);
-    expect(darkOpacity >= 0.4 && darkOpacity <= 0.6, `墨夜舞台保留深色雾面强度（opacity=${darkOpacity}）`);
+    const darkState = await win.evaluate(() => ({
+      opacity: Number(getComputedStyle(document.querySelector(".stage-wash")).opacity),
+      titlebarBg: getComputedStyle(document.querySelector(".titlebar")).backgroundColor,
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+    }));
+    log("B dark wash | opacity:", darkState.opacity, "| titlebar:", darkState.titlebarBg);
+    expect(darkState.opacity >= 0.4 && darkState.opacity <= 0.6, `墨夜舞台保留深色雾面强度（opacity=${darkState.opacity}）`);
+    expect(darkState.titlebarBg === "rgb(16, 20, 22)" && darkState.titlebarBg === darkState.bodyBg, "墨夜标题条底色随皮肤同步为深色");
   } finally {
     await win.evaluate((id) => window.freetune.skin.apply(id), prevSkin).catch(() => {});
     await win.waitForFunction(() => document.documentElement.dataset.skinScheme === "light", null, { timeout: 5000 }).catch(() => {});
