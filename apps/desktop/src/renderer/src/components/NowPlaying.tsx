@@ -29,6 +29,7 @@ import { SeekBar } from "./SeekBar";
 import { SongSettings, QUALITY_LABEL, type QualityTier } from "./SongSettings";
 import { SourceSwitch } from "./SourceSwitch";
 import { StageRail } from "./StageRail";
+import { scrollTargetIntoView } from "../scroll";
 
 export { QUALITY_LABEL, type QualityTier } from "./SongSettings";
 
@@ -222,8 +223,9 @@ export function NowPlaying(props: Props) {
   }, [activeIndex, lyricLines, effectiveTime, total]);
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const lyricsRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    activeLineRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    scrollTargetIntoView(lyricsRef.current, activeLineRef.current, { block: "center", smooth: true });
   }, [activeIndex, immersive, lyricLines]);
 
   useEffect(() => {
@@ -350,7 +352,7 @@ export function NowPlaying(props: Props) {
     );
   } else {
     lyricBody = (
-      <div className="stage-lyrics">
+      <div className="stage-lyrics" ref={lyricsRef}>
         {lyricLines.map((line, i) => {
           const current = i === activeIndex;
           const trans = transAligned[i];

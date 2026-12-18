@@ -1424,7 +1424,8 @@ select {
   z-index: 50;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* clip 而非 hidden：装饰性雾面层会溢出边界，hidden 仍是可编程滚动容器，会被歌词滚动带偏 */
+  overflow: clip;
   background: var(--bg);
   animation: stage-in 360ms var(--ease);
 }

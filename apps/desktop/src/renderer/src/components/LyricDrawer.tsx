@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { LyricLine } from "../lrc";
+import { scrollTargetIntoView } from "../scroll";
 
 interface Props {
   open: boolean;
@@ -43,8 +44,9 @@ export function LyricDrawer({
   }, [lines, effectiveTime]);
 
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (open) activeRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (open) scrollTargetIntoView(bodyRef.current, activeRef.current, { block: "center", smooth: true });
   }, [activeIndex, open, lines]);
 
   useEffect(() => {
@@ -111,7 +113,7 @@ export function LyricDrawer({
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
-      <div className="drawer-body">{body}</div>
+      <div className="drawer-body" ref={bodyRef}>{body}</div>
     </aside>
   );
 }

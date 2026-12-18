@@ -23,6 +23,7 @@ import type {
 import { errMessage, unwrap } from "../api";
 import { cityLabel, citySubLabel } from "../../../shared/city";
 import { fmtMinutes } from "../format";
+import { scrollTargetIntoView } from "../scroll";
 import logoUrl from "../assets/logo.png";
 
 interface Props {
@@ -127,7 +128,12 @@ export function SettingsPage({
 
   const jumpTo = (id: SectionId) => {
     setActiveSec(id);
-    document.getElementById(`settings-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const root = pageRef.current?.closest(".content") as HTMLElement | null;
+    scrollTargetIntoView(root, document.getElementById(`settings-sec-${id}`), {
+      block: "start",
+      smooth: true,
+      marginTop: 52,
+    });
   };
 
   useEffect(() => {

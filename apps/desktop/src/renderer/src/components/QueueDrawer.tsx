@@ -3,6 +3,7 @@ import { GripVertical, ListPlus, Music2, Play, Trash2, X } from "lucide-react";
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
+import { scrollTargetIntoView } from "../scroll";
 
 interface Props {
   open: boolean;
@@ -19,11 +20,12 @@ interface Props {
 /** L3 侧抽屉：播放队列（支持拖拽排序、下一首播放、移出队列） */
 export function QueueDrawer({ open, elevated = false, items, currentIndex, onClose, onJump, onRemove, onMove, onPlayNext }: Props) {
   const currentRef = useRef<HTMLButtonElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    if (open) currentRef.current?.scrollIntoView({ block: "center" });
+    if (open) scrollTargetIntoView(bodyRef.current, currentRef.current, { block: "center" });
   }, [open, currentIndex]);
 
   useEffect(() => {
@@ -87,7 +89,7 @@ export function QueueDrawer({ open, elevated = false, items, currentIndex, onClo
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
-      <div className="drawer-body">
+      <div className="drawer-body" ref={bodyRef}>
         {items.length === 0 ? (
           <p className="drawer-state">队列是空的。搜到喜欢的歌点开，这里就会出现接下来要听的。</p>
         ) : (

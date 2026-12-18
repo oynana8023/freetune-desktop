@@ -74,6 +74,15 @@ try {
   const drawerOffset = await win.locator(".drawer .drawer-offset, .drawer [aria-label=\"歌词偏移\"]").count();
   log("B drawer offset controls |", drawerOffset);
   expect(drawerOffset === 0, "歌词抽屉不再常驻歌词偏移按钮");
+  await win.waitForTimeout(1200);
+  const drawerScroll = await win.evaluate(() => ({
+    drawerTop: document.querySelector(".drawer.is-open .drawer-body")?.scrollTop ?? -1,
+    contentTop: document.querySelector(".content")?.scrollTop ?? -1,
+    docTop: document.scrollingElement?.scrollTop ?? -1,
+    winY: window.scrollY,
+  }));
+  log("B drawer scroll |", JSON.stringify(drawerScroll));
+  expect(drawerScroll.drawerTop >= 0 && drawerScroll.contentTop === 0 && drawerScroll.docTop === 0 && drawerScroll.winY === 0, "歌词抽屉滚动不影响页面外层");
   await win.click('.drawer.is-open button[aria-label="关闭歌词"]');
   await win.waitForTimeout(400);
 
@@ -214,6 +223,40 @@ try {
   }
 
   await win.screenshot({ path: path.join(shots, "v046-song-settings.png") });
+
+  /* 歌词滚动只发生在歌词容器内，不带动舞台/页面外层滚动 */
+  const readScroll = () =>
+    win.evaluate(() => {
+      const stage = document.querySelector(".stage");
+      const lyrics = document.querySelector(".stage-lyrics");
+      const content = document.querySelector(".content");
+      return {
+        stageTop: stage?.scrollTop ?? -1,
+        stageRectTop: stage ? Math.round(stage.getBoundingClientRect().top) : -999,
+        lyricsTop: lyrics?.scrollTop ?? -1,
+        contentTop: content?.scrollTop ?? -1,
+        docTop: document.scrollingElement?.scrollTop ?? -1,
+        bodyTop: document.body.scrollTop,
+        winY: window.scrollY,
+      };
+    });
+  let scrollGuard = await readScroll();
+  const scrollDeadline = Date.now() + 12000;
+  while (Date.now() < scrollDeadline && !(scrollGuard.lyricsTop > 0)) {
+    await win.waitForTimeout(500);
+    scrollGuard = await readScroll();
+  }
+  log("C scroll guard |", JSON.stringify(scrollGuard));
+  expect(scrollGuard.lyricsTop > 0, "歌词容器随播放滚动");
+  expect(
+    scrollGuard.stageTop === 0 &&
+      scrollGuard.stageRectTop === 0 &&
+      scrollGuard.contentTop === 0 &&
+      scrollGuard.docTop === 0 &&
+      scrollGuard.bodyTop === 0 &&
+      scrollGuard.winY === 0,
+    "歌词滚动不会带动舞台或页面向下偏移"
+  );
 
   /* Esc 只关面板不关舞台 */
   await win.keyboard.press("Escape");

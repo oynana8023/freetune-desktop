@@ -13,7 +13,7 @@ export function CloseDialog({ onCancel, onConfirm }: Props) {
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    rootRef.current?.focus();
+    rootRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -23,7 +23,7 @@ export function CloseDialog({ onCancel, onConfirm }: Props) {
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      prev?.focus?.();
+      prev?.focus?.({ preventScroll: true });
     };
   }, [onCancel]);
 
