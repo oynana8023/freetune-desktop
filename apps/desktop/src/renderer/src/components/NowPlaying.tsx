@@ -26,21 +26,13 @@ import { fmtTime } from "../format";
 import { coverSrc } from "../media";
 import type { SourceOption } from "../capSource";
 import { SeekBar } from "./SeekBar";
-import { SongSettings } from "./SongSettings";
+import { SongSettings, QUALITY_LABEL, type QualityTier } from "./SongSettings";
 import { SourceSwitch } from "./SourceSwitch";
 import { StageRail } from "./StageRail";
 
+export { QUALITY_LABEL, type QualityTier } from "./SongSettings";
+
 export type RepeatMode = "off" | "all" | "one";
-export type QualityTier = "standard" | "high" | "super";
-
-export const QUALITY_LABEL: Record<QualityTier, string> = {
-  standard: "标准",
-  high: "较高",
-  super: "无损",
-};
-const QUALITY_OPTIONS: QualityTier[] = ["standard", "high", "super"];
-
-const IMM_SIZES = ["36px", "40px", "44px"];
 
 interface Props {
   item: MusicItem | null;
@@ -177,33 +169,26 @@ export function NowPlaying(props: Props) {
   } = props;
 
   const [immersive, setImmersive] = useState(false);
-  const [immSize, setImmSize] = useState(1);
   const [showTrans, setShowTrans] = useState(true);
-  const [qualityOpen, setQualityOpen] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
-  const qualityRef = useRef<HTMLDivElement | null>(null);
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const sleepRef = useRef<HTMLDivElement | null>(null);
-  const qualityOpenRef = useRef(qualityOpen);
-  qualityOpenRef.current = qualityOpen;
   const playlistOpenRef = useRef(playlistOpen);
   playlistOpenRef.current = playlistOpen;
   const sleepOpenRef = useRef(sleepOpen);
   sleepOpenRef.current = sleepOpen;
   useEffect(() => {
-    if (!qualityOpen && !playlistOpen && !sleepOpen) return;
+    if (!playlistOpen && !sleepOpen) return;
     const onDown = (e: globalThis.MouseEvent) => {
       const target = e.target as Node;
-      if (qualityOpen && !qualityRef.current?.contains(target)) setQualityOpen(false);
       if (playlistOpen && !playlistRef.current?.contains(target)) setPlaylistOpen(false);
       if (sleepOpen && !sleepRef.current?.contains(target)) setSleepOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [qualityOpen, playlistOpen, sleepOpen]);
+  }, [playlistOpen, sleepOpen]);
   useEffect(() => {
-    setQualityOpen(false);
     setPlaylistOpen(false);
     setSleepOpen(false);
   }, [item?.id, immersive]);
@@ -244,10 +229,6 @@ export function NowPlaying(props: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (qualityOpenRef.current) {
-        setQualityOpen(false);
-        return;
-      }
       if (playlistOpenRef.current) {
         setPlaylistOpen(false);
         return;
@@ -283,6 +264,39 @@ export function NowPlaying(props: Props) {
   const repeatLabel = repeat === "off" ? "循环：关" : repeat === "all" ? "循环：列表" : "循环：单曲";
   const qualityLabel = item && item.platform !== "local" ? QUALITY_LABEL[quality ?? "high"] : undefined;
   const metaLine = item ? [item.album, sourceName, qualityLabel].filter(Boolean).join(" · ") : "";
+  const footerSource = item && item.platform !== "local"
+    ? [sourceName, QUALITY_LABEL[quality ?? "high"]].filter(Boolean).join(" · ")
+    : sourceName;
+  const songSettingsProps = {
+    resetKey: item?.id,
+    lyricOffset,
+    hasLyrics: lyricLines.length > 0,
+    onAdjustLyricOffset,
+    onResetLyricOffset,
+    lyricSize,
+    lyricColor,
+    onAppearance,
+    showTrans,
+    hasTrans: lyricTrans.length > 0,
+    onToggleTrans: () => setShowTrans((v) => !v),
+    showSource: Boolean(item && item.platform !== "local"),
+    sourceName,
+    switchingSource,
+    onSwitchSource,
+    quality,
+    onPickQuality,
+    lyricSourceName,
+    lyricOverrideActive,
+    lyricOptions,
+    onSwitchLyric,
+    lyricSwitching,
+    photoSourceName,
+    photoOverrideActive,
+    photoOptions,
+    photoCapable,
+    photoSwitching,
+    onSwitchPhoto,
+  };
   const creditLine = credits
     .filter((c) => c.role === "作词" || c.role === "作曲" || c.role === "编曲" || c.role === "词曲")
     .slice(0, 4)
@@ -336,10 +350,7 @@ export function NowPlaying(props: Props) {
     );
   } else {
     lyricBody = (
-      <div
-        className="stage-lyrics"
-        style={immersive ? ({ "--imm-size": IMM_SIZES[immSize] } as CSSProperties) : undefined}
-      >
+      <div className="stage-lyrics">
         {lyricLines.map((line, i) => {
           const current = i === activeIndex;
           const trans = transAligned[i];
@@ -402,46 +413,16 @@ export function NowPlaying(props: Props) {
             <PictureInPicture2 size={14} strokeWidth={1.5} aria-hidden />
             桌面歌词
           </button>
-          {lyricTrans.length > 0 && (
+          {immersive && <SongSettings variant="stage" placement="down" {...songSettingsProps} />}
+          {immersive ? (
             <button
               type="button"
-              className={`btn-quiet stage-imm-btn${showTrans ? " is-on" : ""}`}
-              onClick={() => setShowTrans((v) => !v)}
-              aria-label="译文"
-              aria-pressed={showTrans}
+              className="icon-btn"
+              onClick={() => setImmersive(false)}
+              aria-label="退出沉浸歌词"
             >
-              译文
+              <Minimize2 size={16} strokeWidth={1.5} />
             </button>
-          )}
-          {immersive ? (
-            <>
-              <button
-                type="button"
-                className="btn-quiet stage-imm-btn"
-                onClick={() => setImmSize((i) => Math.max(0, i - 1))}
-                disabled={immSize === 0}
-                aria-label="缩小歌词字号"
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                className="btn-quiet stage-imm-btn"
-                onClick={() => setImmSize((i) => Math.min(IMM_SIZES.length - 1, i + 1))}
-                disabled={immSize === IMM_SIZES.length - 1}
-                aria-label="放大歌词字号"
-              >
-                A+
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setImmersive(false)}
-                aria-label="退出沉浸歌词"
-              >
-                <Minimize2 size={16} strokeWidth={1.5} />
-              </button>
-            </>
           ) : (
             <button
               type="button"
@@ -476,16 +457,7 @@ export function NowPlaying(props: Props) {
             </div>
             <h1 className="stage-title">{item.title}</h1>
             <p className="stage-artist">{item.artist}</p>
-            {(metaLine || (item.platform !== "local" && onSwitchSource)) && (
-              <p className="stage-metaline">
-                {metaLine}
-                {item.platform !== "local" && onSwitchSource && (
-                  <button type="button" className="btn-quiet cap-inline-btn" onClick={onSwitchSource} disabled={switchingSource}>
-                    {switchingSource ? "换源中…" : "换源"}
-                  </button>
-                )}
-              </p>
-            )}
+            {metaLine && <p className="stage-metaline">{metaLine}</p>}
             <div className="stage-actions">
               <button
                 type="button"
@@ -539,23 +511,11 @@ export function NowPlaying(props: Props) {
         )}
 
         <section className="stage-right" aria-label="歌词">
-          {(() => {
-            const showSource = Boolean(item && item.platform !== "local" && (lyricOverrideActive || (lyricOptions?.length ?? 0) > 0));
-            if (!creditLine && !showSource) return null;
-            return (
-              <div className="stage-lyric-head">
-                {creditLine && <p className="stage-credit-line">{creditLine}</p>}
-                {showSource && (
-                  <span className="stage-lyric-source">
-                    {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : ""}
-                    {onSwitchLyric && (
-                      <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} label="换歌词源" />
-                    )}
-                  </span>
-                )}
-              </div>
-            );
-          })()}
+          {creditLine && (
+            <div className="stage-lyric-head">
+              <p className="stage-credit-line">{creditLine}</p>
+            </div>
+          )}
           {lyricBody}
         </section>
 
@@ -575,8 +535,6 @@ export function NowPlaying(props: Props) {
             photoError={photoError}
             photoOptions={photoOptions}
             photoCapable={photoCapable}
-            photoSwitching={photoSwitching}
-            onSwitchPhoto={onSwitchPhoto}
           />
         )}
       </div>
@@ -644,42 +602,7 @@ export function NowPlaying(props: Props) {
             >
               {repeat === "one" ? <Repeat1 size={18} strokeWidth={1.5} /> : <Repeat size={18} strokeWidth={1.5} />}
             </button>
-            {item && item.platform !== "local" && onPickQuality ? (
-              <div className="stage-quality" ref={qualityRef}>
-                <button
-                  type="button"
-                  className={`btn-quiet stage-quality-btn${qualityOpen ? " is-open" : ""}`}
-                  onClick={() => setQualityOpen((v) => !v)}
-                  aria-haspopup="menu"
-                  aria-expanded={qualityOpen}
-                  aria-label="音质切换"
-                >
-                  {sourceName ? `${sourceName} · ${QUALITY_LABEL[quality ?? "high"]}` : QUALITY_LABEL[quality ?? "high"]}
-                  <ChevronDown size={13} strokeWidth={1.5} aria-hidden />
-                </button>
-                {qualityOpen && (
-                  <div className="stage-quality-menu" role="menu" aria-label="选择音质">
-                    {QUALITY_OPTIONS.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={quality === q}
-                        className={`stage-quality-opt${quality === q ? " is-active" : ""}`}
-                        onClick={() => {
-                          setQualityOpen(false);
-                          if (q !== quality) onPickQuality(q);
-                        }}
-                      >
-                        {QUALITY_LABEL[q]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <span className="stage-source">{sourceName}</span>
-            )}
+            {footerSource && <span className="stage-source">{footerSource}</span>}
             {onSetSleep && (
               <div className="stage-quality stage-sleep" ref={sleepRef}>
                 <button
@@ -744,20 +667,7 @@ export function NowPlaying(props: Props) {
                 )}
               </div>
             )}
-            <SongSettings
-              variant="stage"
-              resetKey={item?.id}
-              lyricOffset={lyricOffset}
-              hasLyrics={lyricLines.length > 0}
-              onAdjustLyricOffset={onAdjustLyricOffset}
-              onResetLyricOffset={onResetLyricOffset}
-              lyricSize={lyricSize}
-              lyricColor={lyricColor}
-              onAppearance={onAppearance}
-              showTrans={showTrans}
-              hasTrans={lyricTrans.length > 0}
-              onToggleTrans={() => setShowTrans((v) => !v)}
-            />
+            {!immersive && <SongSettings variant="stage" {...songSettingsProps} />}
             <button
               type="button"
               className={`icon-btn${queueOpen ? " is-on" : ""}`}

@@ -116,32 +116,39 @@ try {
   }
   expect(playing, "搜索并播放一首免费曲");
   await win.click('.player-side .icon-btn[aria-label="播放舞台"]');
-  await win.waitForSelector(".stage .stage-quality-btn", { timeout: 6000 });
-  const beforeQ = clean(await win.textContent(".stage-quality-btn"));
-  await win.click(".stage-quality-btn");
-  await win.waitForSelector(".stage-quality-menu", { timeout: 3000 });
-  const opts = (await win.locator(".stage-quality-opt").allInnerTexts()).map(clean);
-  const checked = clean(await win.locator('.stage-quality-opt[aria-checked="true"]').innerText());
-  log("C quality | btn:", beforeQ, "| opts:", opts.join(" / "), "| checked:", checked);
+  await win.waitForSelector(".stage .stage-song-btn", { timeout: 6000 });
+  await win.click('.stage-controls button[aria-label="歌曲设置"]');
+  await win.waitForSelector(".stage-song-panel .stage-song-seg", { timeout: 4000 });
+  const opts = (await win.locator(".stage-song-panel .stage-song-seg-btn").allInnerTexts()).map(clean);
+  const checked = clean(await win.locator('.stage-song-panel .stage-song-seg-btn[aria-checked="true"]').innerText());
+  log("C quality | opts:", opts.join(" / "), "| checked:", checked);
   await win.screenshot({ path: path.join(shots, "v04-quality-menu.png") });
-  expect(opts.join("|") === "标准|较高|无损", "音质菜单含 标准/较高/无损");
-  await win.click('.stage-quality-opt:has-text("无损")');
+  expect(opts.join("|") === "标准|较高|无损", "歌曲设置内音质含 标准/较高/无损");
+  await win.click('.stage-song-panel .stage-song-seg-btn:has-text("无损")');
   await win.waitForSelector(".toast", { timeout: 10000 });
   const qToast = (await win.locator(".toast").allInnerTexts()).map(clean);
   const lsQ = await win.evaluate(() => localStorage.getItem("ft.quality"));
-  const afterQ = clean(await win.textContent(".stage-quality-btn"));
-  log("C after pick super | btn:", afterQ, "| toast:", qToast.join(" | "), "| localStorage:", lsQ, "| playing:", await win.locator(".stage .play-btn").getAttribute("aria-label"));
+  const afterQ = clean(await win.textContent(".stage-source"));
+  log("C after pick super | source:", afterQ, "| toast:", qToast.join(" | "), "| localStorage:", lsQ, "| playing:", await win.locator(".stage .play-btn").getAttribute("aria-label"));
   expect(lsQ === "super", "音质偏好持久化 ft.quality=super");
   expect(qToast.length > 0, "切换音质有实际档位提示");
-  expect(afterQ.includes("·"), "按钮显示来源 · 实际档位");
+  expect(afterQ.includes("·"), "底部来源标识显示 来源 · 实际档位");
   // 恢复默认「较高」
   await win.waitForTimeout(3400);
-  await win.click(".stage-quality-btn");
-  await win.click('.stage-quality-opt:has-text("较高")');
+  if (!(await win.locator(".stage-song-panel").count())) {
+    await win.click('.stage-controls button[aria-label="歌曲设置"]');
+    await win.waitForSelector(".stage-song-panel", { timeout: 3000 });
+  }
+  await win.click('.stage-song-panel .stage-song-seg-btn:has-text("较高")');
   await win.waitForTimeout(800);
   expect((await win.evaluate(() => localStorage.getItem("ft.quality"))) === "high", "改回较高并持久化");
 
   /* ---- D. Esc 关闭舞台 → 彻底退出（不记住，保持每次询问） ---- */
+  await win.keyboard.press("Escape");
+  await win.waitForTimeout(300);
+  const panelGone = (await win.locator(".stage-song-panel").count()) === 0 && (await win.locator(".stage").count()) === 1;
+  log("D panel esc |", panelGone);
+  expect(panelGone, "Esc 先关歌曲设置面板，不关播放舞台");
   await win.keyboard.press("Escape");
   await win.waitForTimeout(400);
   const stageGone = (await win.locator(".stage").count()) === 0;

@@ -3,7 +3,6 @@ import type { MusicItem } from "../../../shared/types";
 import type { LyricCredit } from "../lrc";
 import { coverSrc } from "../media";
 import type { SourceOption } from "../capSource";
-import { SourceSwitch } from "./SourceSwitch";
 
 interface Props {
   item: MusicItem;
@@ -20,8 +19,6 @@ interface Props {
   photoError?: string | null;
   photoOptions?: SourceOption[];
   photoCapable?: boolean;
-  photoSwitching?: boolean;
-  onSwitchPhoto?: (platform: string) => void;
 }
 
 /** 舞台右栏「唱片内页」：歌手/专辑、歌手写真、演职员、来源·音质、接下来播放；各块有数据才显示 */
@@ -40,8 +37,6 @@ export function StageRail({
   photoError = null,
   photoOptions = [],
   photoCapable = false,
-  photoSwitching = false,
-  onSwitchPhoto,
 }: Props) {
   const sub = [sourceName, qualityLabel].filter(Boolean).join(" · ");
   const showPhotoBlock = Boolean(item.platform !== "local" && (photoCapable || (photoOptions?.length ?? 0) > 0));
@@ -64,9 +59,6 @@ export function StageRail({
           <div className="rail-head-row">
             <h2 className="rail-heading">歌手写真</h2>
             {photoOverrideActive && photoSourceName && <span className="cap-source-tag">来自 {photoSourceName} 源</span>}
-            {onSwitchPhoto && (
-              <SourceSwitch options={photoOptions} onPick={onSwitchPhoto} busy={photoSwitching} label="换源" />
-            )}
           </div>
           {photoLoading ? (
             <p className="rail-note" role="status">

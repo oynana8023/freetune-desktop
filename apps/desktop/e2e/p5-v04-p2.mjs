@@ -189,6 +189,27 @@ try {
   const railImm = await win.locator(".stage-rail").isVisible();
   const colsImm = await win.locator(".stage-body").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
   expect(!railImm && colsImm === 1, "沉浸歌词只剩歌词一栏");
+  const immHeader = await win.evaluate(() => ({
+    settings: document.querySelectorAll('.stage-head-actions button[aria-label="歌曲设置"]').length,
+    legacySize: document.querySelectorAll('.stage-head-actions button[aria-label="缩小歌词字号"], .stage-head-actions button[aria-label="放大歌词字号"]').length,
+    legacyTrans: document.querySelectorAll('.stage-head-actions button[aria-label="译文"]').length,
+  }));
+  log("C immersive header |", JSON.stringify(immHeader));
+  expect(immHeader.settings === 1 && immHeader.legacySize === 0 && immHeader.legacyTrans === 0, "歌词页设置统一进歌曲设置，不再散落 A-/A+/译文");
+  await win.click('.stage-head-actions button[aria-label="歌曲设置"]');
+  await win.waitForSelector(".stage-song-panel", { timeout: 3000 });
+  const immPanel = await win.evaluate(() => {
+    const labels = [...document.querySelectorAll(".stage-song-panel .stage-song-label")].map((el) => (el.textContent || "").trim());
+    return { hasSource: labels.includes("歌曲源"), hasQuality: labels.includes("音质"), hasOffset: labels.includes("歌词偏移") };
+  });
+  log("C immersive panel |", JSON.stringify(immPanel));
+  expect(immPanel.hasSource && immPanel.hasQuality && immPanel.hasOffset, "歌词页歌曲设置含换源、音质与歌词偏移");
+  await win.waitForTimeout(300);
+  await win.screenshot({ path: path.join(shots, "v04-p2-immersive-settings.png") });
+  await win.keyboard.press("Escape");
+  await win.waitForTimeout(300);
+  const immPanelClosed = (await win.locator(".stage-song-panel").count()) === 0 && (await win.locator(".stage.is-immersive").count()) === 1;
+  expect(immPanelClosed, "Esc 先关歌曲设置面板，仍留在沉浸歌词");
   await win.screenshot({ path: path.join(shots, "v04-p2-immersive.png") });
   await win.keyboard.press("Escape");
   await win.waitForTimeout(300);

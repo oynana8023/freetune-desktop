@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
+import type { SourceOption } from "../capSource";
 import { LyricColorPicker, LYRIC_COLOR_PRESETS } from "./LyricColorPicker";
+
+export type QualityTier = "standard" | "high" | "super";
+
+export const QUALITY_LABEL: Record<QualityTier, string> = {
+  standard: "标准",
+  high: "较高",
+  super: "无损",
+};
+export const QUALITY_OPTIONS: QualityTier[] = ["standard", "high", "super"];
 
 interface Props {
   variant?: "stage" | "mini";
+  placement?: "up" | "down";
   resetKey?: string;
   lyricOffset: number;
   hasLyrics?: boolean;
@@ -15,6 +26,23 @@ interface Props {
   showTrans?: boolean;
   hasTrans?: boolean;
   onToggleTrans?: () => void;
+  showSource?: boolean;
+  sourceName?: string;
+  switchingSource?: boolean;
+  onSwitchSource?: () => void;
+  quality?: QualityTier;
+  onPickQuality?: (q: QualityTier) => void;
+  lyricSourceName?: string;
+  lyricOverrideActive?: boolean;
+  lyricOptions?: SourceOption[];
+  onSwitchLyric?: (platform: string) => void;
+  lyricSwitching?: boolean;
+  photoSourceName?: string;
+  photoOverrideActive?: boolean;
+  photoOptions?: SourceOption[];
+  photoCapable?: boolean;
+  photoSwitching?: boolean;
+  onSwitchPhoto?: (platform: string) => void;
 }
 
 const MIN_SIZE = 24;
@@ -26,6 +54,7 @@ function offsetText(offset: number): string {
 
 export function SongSettings({
   variant = "stage",
+  placement = "up",
   resetKey,
   lyricOffset,
   hasLyrics = false,
@@ -37,6 +66,23 @@ export function SongSettings({
   showTrans = true,
   hasTrans = false,
   onToggleTrans,
+  showSource = false,
+  sourceName = "",
+  switchingSource = false,
+  onSwitchSource,
+  quality,
+  onPickQuality,
+  lyricSourceName = "",
+  lyricOverrideActive = false,
+  lyricOptions = [],
+  onSwitchLyric,
+  lyricSwitching = false,
+  photoSourceName = "",
+  photoOverrideActive = false,
+  photoOptions = [],
+  photoCapable = false,
+  photoSwitching = false,
+  onSwitchPhoto,
 }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -67,14 +113,21 @@ export function SongSettings({
 
   const canAdjust = Boolean(onAdjustLyricOffset) && hasLyrics;
   const colorLabel = LYRIC_COLOR_PRESETS.find((p) => p.value === lyricColor)?.label ?? "自定";
+  const activeQuality = quality ?? "high";
+  const showSongSource = showSource && Boolean(sourceName || onSwitchSource || onPickQuality);
+  const showLyricSource = showSource && Boolean(lyricOverrideActive || lyricOptions.length > 0);
+  const showPhotoSource = showSource && Boolean(photoOverrideActive || photoCapable || photoOptions.length > 0);
 
   return (
-    <div className={`stage-song${variant === "mini" ? " is-mini" : ""}`} ref={rootRef}>
+    <div
+      className={`stage-song${variant === "mini" ? " is-mini" : ""}${placement === "down" ? " is-down" : ""}`}
+      ref={rootRef}
+    >
       <button
         type="button"
         className={
           variant === "stage"
-            ? `btn-quiet stage-quality-btn stage-song-btn${open ? " is-open" : ""}`
+            ? `btn-quiet stage-song-btn${open ? " is-open" : ""}`
             : `icon-btn${open ? " is-on" : ""}`
         }
         onClick={() => setOpen((v) => !v)}
@@ -89,6 +142,104 @@ export function SongSettings({
       </button>
       {open && (
         <div className="stage-song-panel" role="dialog" aria-label="歌曲设置">
+          {showSongSource && (
+            <div className="stage-song-block stage-song-source">
+              <div className="stage-song-row">
+                <span className="stage-song-label">歌曲源</span>
+                <span className="stage-song-inline">
+                  {sourceName && <span className="stage-song-val">{sourceName}</span>}
+                  {onSwitchSource && (
+                    <button
+                      type="button"
+                      className="btn-quiet stage-song-switch-btn"
+                      onClick={onSwitchSource}
+                      disabled={switchingSource}
+                    >
+                      {switchingSource ? "换源中…" : "换源"}
+                    </button>
+                  )}
+                </span>
+              </div>
+              {onPickQuality && (
+                <div className="stage-song-quality">
+                  <div className="stage-song-row">
+                    <span className="stage-song-label">音质</span>
+                    <span className="stage-song-val">{QUALITY_LABEL[activeQuality]}</span>
+                  </div>
+                  <div className="stage-song-seg" role="radiogroup" aria-label="音质">
+                    {QUALITY_OPTIONS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        role="radio"
+                        aria-checked={activeQuality === q}
+                        aria-label={`音质：${QUALITY_LABEL[q]}`}
+                        className={`stage-song-seg-btn${activeQuality === q ? " is-active" : ""}`}
+                        onClick={() => {
+                          if (q !== activeQuality) onPickQuality(q);
+                        }}
+                      >
+                        {QUALITY_LABEL[q]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {showLyricSource && (
+            <div className="stage-song-block stage-song-source">
+              <div className="stage-song-row">
+                <span className="stage-song-label">歌词源</span>
+                <span className="stage-song-val">
+                  {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : lyricSourceName || "跟随歌曲源"}
+                </span>
+              </div>
+              {lyricOptions.length > 0 && (
+                <div className="stage-song-chips" role="group" aria-label="换歌词源">
+                  {lyricOptions.map((o) => (
+                    <button
+                      key={o.platform}
+                      type="button"
+                      className="stage-song-chip"
+                      disabled={lyricSwitching}
+                      onClick={() => onSwitchLyric?.(o.platform)}
+                    >
+                      {o.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {showPhotoSource && (
+            <div className="stage-song-block stage-song-source">
+              <div className="stage-song-row">
+                <span className="stage-song-label">写真源</span>
+                <span className="stage-song-val">
+                  {photoOverrideActive && photoSourceName ? `来自 ${photoSourceName} 源` : photoSourceName || "跟随歌曲源"}
+                </span>
+              </div>
+              {photoOptions.length > 0 && (
+                <div className="stage-song-chips" role="group" aria-label="换写真源">
+                  {photoOptions.map((o) => (
+                    <button
+                      key={o.platform}
+                      type="button"
+                      className="stage-song-chip"
+                      disabled={photoSwitching}
+                      onClick={() => onSwitchPhoto?.(o.platform)}
+                    >
+                      {o.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="stage-song-block">
             <div className="stage-song-row">
               <span className="stage-song-label">歌词偏移</span>

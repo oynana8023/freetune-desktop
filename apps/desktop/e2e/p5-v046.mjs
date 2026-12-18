@@ -92,6 +92,18 @@ try {
   const linesN = await win.locator(".stage-line").count();
   log("C lyric lines |", linesN);
   expect(linesN > 0, "舞台歌词已加载");
+  const scattered = await win.evaluate(() => ({
+    lyricSource: document.querySelectorAll(".stage-right .source-switch, .stage-lyric-source").length,
+    inlineSource: document.querySelectorAll(".stage-metaline .cap-inline-btn").length,
+    railSource: document.querySelectorAll(".rail-head-row .source-switch").length,
+    headerTrans: document.querySelectorAll('.stage-head-actions button[aria-label="译文"]').length,
+    footerQuality: document.querySelectorAll(".stage-controls .stage-quality:not(.stage-sleep)").length,
+  }));
+  log("C scattered controls |", JSON.stringify(scattered));
+  expect(
+    scattered.lyricSource === 0 && scattered.inlineSource === 0 && scattered.railSource === 0 && scattered.headerTrans === 0 && scattered.footerQuality === 0,
+    "舞台外部不再散落换源/译文/音质控件"
+  );
 
   const settingsBtn = win.locator('.stage-controls button[aria-label="歌曲设置"]');
   expect((await settingsBtn.count()) === 1 && (await settingsBtn.isVisible()), "底部有歌曲设置按钮");
@@ -99,29 +111,35 @@ try {
   await win.waitForSelector(".stage-song-panel", { timeout: 4000 });
   const panelInfo = await win.evaluate(() => {
     const p = document.querySelector(".stage-song-panel");
+    const labels = p ? [...p.querySelectorAll(".stage-song-label")].map((el) => (el.textContent || "").trim()) : [];
     return {
       offsetButtons: p ? p.querySelectorAll(".stage-song-offset button").length : 0,
       range: p ? Boolean(p.querySelector('input[type="range"][aria-label="歌词字号"]')) : false,
       swatches: p ? p.querySelectorAll(".lyric-color-swatch").length : 0,
       toggle: p ? Boolean(p.querySelector(".stage-song-toggle .switch")) : false,
+      labels,
     };
   });
   log("C panel |", JSON.stringify(panelInfo));
   expect(panelInfo.offsetButtons === 3, "歌曲设置含歌词偏移 -0.5s / 归零 / +0.5s");
   expect(panelInfo.range, "歌曲设置含歌词字号滑杆");
   expect(panelInfo.swatches >= 2, "歌曲设置含歌词颜色选项");
+  expect(panelInfo.labels.includes("歌曲源") && panelInfo.labels.includes("音质"), "歌曲设置含歌曲源与音质");
+  const sourceBlock = win.locator('.stage-song-panel .stage-song-block:has(.stage-song-label:text-is("歌曲源"))');
+  expect((await sourceBlock.count()) === 1 && (await sourceBlock.locator('button:has-text("换源")').count()) === 1, "歌曲设置内提供换源按钮");
 
   /* 偏移调节 + 归零 + 本地持久化 */
   await win.click('.stage-song-panel button[aria-label="歌词延后 0.5 秒"]');
   await win.waitForTimeout(300);
-  const offsetAfter = clean(await win.locator(".stage-song-panel .stage-song-block").first().locator(".stage-song-val").innerText());
+  const offsetVal = win.locator(".stage-song-panel .stage-song-block:has(.stage-song-offset) .stage-song-val");
+  const offsetAfter = clean(await offsetVal.innerText());
   const storedOffset = await win.evaluate(() => localStorage.getItem("ft.lyricOffset"));
   log("C offset +0.5 |", offsetAfter, "| stored:", storedOffset);
   expect(offsetAfter === "+0.5s" && storedOffset === "0.5", "歌词偏移 +0.5s 生效并记录");
 
   await win.click('.stage-song-panel button[title="点击归零"]');
   await win.waitForTimeout(300);
-  const offsetReset = clean(await win.locator(".stage-song-panel .stage-song-block").first().locator(".stage-song-val").innerText());
+  const offsetReset = clean(await offsetVal.innerText());
   const storedReset = await win.evaluate(() => localStorage.getItem("ft.lyricOffset"));
   log("C offset reset |", offsetReset, "| stored:", storedReset);
   expect(offsetReset === "0.0s" && storedReset === "0", "歌词偏移可归零");
@@ -137,10 +155,12 @@ try {
   await win.waitForTimeout(300);
   const sizeNow = await win.evaluate(() => {
     const cur = document.querySelector(".stage-line.is-current");
+    const rows = [...document.querySelectorAll(".stage-song-panel .stage-song-row")];
+    const sizeRow = rows.find((r) => (r.querySelector(".stage-song-label")?.textContent || "").trim() === "歌词字号");
     return {
       varSize: document.documentElement.style.getPropertyValue("--lyric-size").trim(),
       lineSize: cur ? getComputedStyle(cur).fontSize : "",
-      label: document.querySelector(".stage-song-panel .stage-song-block:nth-of-type(2) .stage-song-val")?.textContent || "",
+      label: sizeRow?.querySelector(".stage-song-val")?.textContent || "",
     };
   });
   log("C size 36 |", JSON.stringify(sizeNow));

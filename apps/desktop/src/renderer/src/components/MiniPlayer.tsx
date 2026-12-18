@@ -13,8 +13,9 @@ import {
 import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
+import type { SourceOption } from "../capSource";
 import { SeekBar } from "./SeekBar";
-import { SongSettings } from "./SongSettings";
+import { SongSettings, type QualityTier } from "./SongSettings";
 
 interface Props {
   item: MusicItem | null;
@@ -33,6 +34,22 @@ interface Props {
   lyricSize?: number;
   lyricColor?: string | null;
   onAppearance?: (patch: { lyricSize?: number; lyricColor?: string | null }) => void;
+  sourceName?: string;
+  switchingSource?: boolean;
+  onSwitchSource?: () => void;
+  quality?: QualityTier;
+  onPickQuality?: (q: QualityTier) => void;
+  lyricSourceName?: string;
+  lyricOverrideActive?: boolean;
+  lyricOptions?: SourceOption[];
+  onSwitchLyric?: (platform: string) => void;
+  lyricSwitching?: boolean;
+  photoSourceName?: string;
+  photoOverrideActive?: boolean;
+  photoOptions?: SourceOption[];
+  photoCapable?: boolean;
+  photoSwitching?: boolean;
+  onSwitchPhoto?: (platform: string) => void;
   onToggle: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -62,6 +79,22 @@ export function MiniPlayer(props: Props) {
     lyricSize = 28,
     lyricColor = null,
     onAppearance,
+    sourceName = "",
+    switchingSource = false,
+    onSwitchSource,
+    quality,
+    onPickQuality,
+    lyricSourceName = "",
+    lyricOverrideActive = false,
+    lyricOptions = [],
+    onSwitchLyric,
+    lyricSwitching = false,
+    photoSourceName = "",
+    photoOverrideActive = false,
+    photoOptions = [],
+    photoCapable = false,
+    photoSwitching = false,
+    onSwitchPhoto,
     onToggle,
     onPrev,
     onNext,
@@ -167,6 +200,23 @@ export function MiniPlayer(props: Props) {
           lyricSize={lyricSize}
           lyricColor={lyricColor}
           onAppearance={onAppearance}
+          showSource={Boolean(item && item.platform !== "local")}
+          sourceName={sourceName}
+          switchingSource={switchingSource}
+          onSwitchSource={onSwitchSource}
+          quality={quality}
+          onPickQuality={onPickQuality}
+          lyricSourceName={lyricSourceName}
+          lyricOverrideActive={lyricOverrideActive}
+          lyricOptions={lyricOptions}
+          onSwitchLyric={onSwitchLyric}
+          lyricSwitching={lyricSwitching}
+          photoSourceName={photoSourceName}
+          photoOverrideActive={photoOverrideActive}
+          photoOptions={photoOptions}
+          photoCapable={photoCapable}
+          photoSwitching={photoSwitching}
+          onSwitchPhoto={onSwitchPhoto}
         />
         <button
           type="button"

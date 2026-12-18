@@ -2241,6 +2241,22 @@ export default function App() {
         lyricSize={lyricSizePref}
         lyricColor={lyricColorPref}
         onAppearance={(patch) => void handleAppearance(patch)}
+        sourceName={currentSourceName}
+        switchingSource={switchingSource}
+        onSwitchSource={switchSourceHandler}
+        quality={currentItem && currentItem.platform !== "local" ? qualityActual : undefined}
+        onPickQuality={(q) => void changeQuality(q)}
+        lyricSourceName={lyricSourceName}
+        lyricOverrideActive={Boolean(lyricOverride)}
+        lyricOptions={lyricOptions}
+        onSwitchLyric={(p) => void switchCapability("lyric", p)}
+        lyricSwitching={Boolean(capBusy && capBusy.startsWith("lyric:"))}
+        photoSourceName={photoSourceName}
+        photoOverrideActive={Boolean(photoOverride)}
+        photoOptions={photoOptions}
+        photoCapable={photoCapable}
+        photoSwitching={Boolean(capBusy && capBusy.startsWith("photo:"))}
+        onSwitchPhoto={(p) => void switchCapability("photo", p)}
         onToggle={togglePlay}
         onPrev={() => step(-1)}
         onNext={() => step(1)}

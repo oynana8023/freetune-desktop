@@ -58,7 +58,7 @@ try {
   await win.waitForSelector(".stage", { timeout: 5000 });
   await win.waitForTimeout(1200);
   log("stage title:", await win.textContent(".stage-title"));
-  log("stage source:", await win.textContent(".stage-quality-btn").catch(() => win.textContent(".stage-source")));
+  log("stage source:", await win.textContent(".stage-source").catch(() => ""));
   log("stage current line:", (await win.locator(".stage-line.is-current").textContent().catch(() => "(none)"))?.trim());
   log("stage lines:", await win.locator(".stage-line").count());
   // 视差：鼠标移入封面
