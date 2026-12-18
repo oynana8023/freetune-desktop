@@ -14,6 +14,7 @@ import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
 import { SeekBar } from "./SeekBar";
+import { SongSettings } from "./SongSettings";
 
 interface Props {
   item: MusicItem | null;
@@ -25,6 +26,13 @@ interface Props {
   queueOpen: boolean;
   commentsOpen: boolean;
   canComment: boolean;
+  lyricOffset?: number;
+  hasLyrics?: boolean;
+  onAdjustLyricOffset?: (delta: number) => void;
+  onResetLyricOffset?: () => void;
+  lyricSize?: number;
+  lyricColor?: string | null;
+  onAppearance?: (patch: { lyricSize?: number; lyricColor?: string | null }) => void;
   onToggle: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -47,6 +55,13 @@ export function MiniPlayer(props: Props) {
     queueOpen,
     commentsOpen,
     canComment,
+    lyricOffset = 0,
+    hasLyrics = false,
+    onAdjustLyricOffset,
+    onResetLyricOffset,
+    lyricSize = 28,
+    lyricColor = null,
+    onAppearance,
     onToggle,
     onPrev,
     onNext,
@@ -142,6 +157,17 @@ export function MiniPlayer(props: Props) {
         >
           <AlignLeft size={18} strokeWidth={1.5} />
         </button>
+        <SongSettings
+          variant="mini"
+          resetKey={item?.id}
+          lyricOffset={lyricOffset}
+          hasLyrics={hasLyrics}
+          onAdjustLyricOffset={onAdjustLyricOffset}
+          onResetLyricOffset={onResetLyricOffset}
+          lyricSize={lyricSize}
+          lyricColor={lyricColor}
+          onAppearance={onAppearance}
+        />
         <button
           type="button"
           className={`icon-btn${queueOpen ? " is-on" : ""}`}

@@ -35,6 +35,13 @@ export function applyAppearancePrefs(prefs: AppearancePrefs, systemReduce: boole
   const root = document.documentElement.style;
   root.setProperty("--ui-scale", String(prefs.uiScale));
   root.setProperty("--lyric-size", `${prefs.lyricSize}px`);
+  if (prefs.lyricColor) {
+    root.setProperty("--lyric-color", prefs.lyricColor);
+    root.setProperty("--lyric-rest", `color-mix(in srgb, ${prefs.lyricColor} 38%, var(--text-muted))`);
+  } else {
+    root.removeProperty("--lyric-color");
+    root.removeProperty("--lyric-rest");
+  }
   const reduce = prefs.motion === "reduce" || (prefs.motion === "system" && systemReduce);
   document.documentElement.dataset.reduceMotion = reduce ? "true" : "false";
 }

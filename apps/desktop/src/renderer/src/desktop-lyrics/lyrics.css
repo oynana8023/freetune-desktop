@@ -90,7 +90,11 @@ button:disabled {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background-image: linear-gradient(90deg, var(--accent-text) calc(var(--p, 0) * 100%), var(--text-muted) 0);
+  background-image: linear-gradient(
+    90deg,
+    var(--lyric-color, var(--accent-text)) calc(var(--p, 0) * 100%),
+    var(--lyric-rest, var(--text-muted)) 0
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -110,15 +114,15 @@ button:disabled {
 
 .dlw-cur.is-plain {
   background-image: none;
-  color: var(--text);
-  -webkit-text-fill-color: var(--text);
+  color: var(--lyric-color, var(--text));
+  -webkit-text-fill-color: var(--lyric-color, var(--text));
 }
 
 .dlw-next {
   margin: 0;
   font-size: calc(var(--dlw-font, 28px) * 0.58);
   line-height: 1.4;
-  color: var(--text-muted);
+  color: var(--lyric-color, var(--text-muted));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

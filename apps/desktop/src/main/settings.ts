@@ -17,6 +17,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   lyricFont: null,
   uiScale: 1,
   lyricSize: 28,
+  lyricColor: null,
   motion: "system",
   lyricAlign: "follow",
 };
@@ -35,6 +36,10 @@ function normalizeAppearance(raw: Partial<AppearancePrefs> | null | undefined): 
     lyricFont: font(base.lyricFont),
     uiScale: clamp(base.uiScale, 0.9, 1.25, 1),
     lyricSize: Math.round(clamp(base.lyricSize, 24, 44, 28)),
+    lyricColor:
+      typeof base.lyricColor === "string" && /^#[0-9a-f]{6}$/i.test(base.lyricColor)
+        ? base.lyricColor.toLowerCase()
+        : null,
     motion: base.motion === "reduce" || base.motion === "off" ? base.motion : "system",
     lyricAlign: base.lyricAlign === "center" || base.lyricAlign === "left" ? base.lyricAlign : "follow",
   };

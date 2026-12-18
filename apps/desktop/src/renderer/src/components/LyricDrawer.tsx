@@ -10,8 +10,6 @@ interface Props {
   lines: LyricLine[];
   trans?: (LyricLine | null)[];
   offset?: number;
-  onAdjustOffset?: (delta: number) => void;
-  onResetOffset?: () => void;
   currentTime: number;
   switchingSource?: boolean;
   onSwitchSource?: () => void;
@@ -19,7 +17,7 @@ interface Props {
   onSeek: (sec: number) => void;
 }
 
-/** L3 侧抽屉：同步歌词（译文 + 偏移调节） */
+/** L3 侧抽屉：同步歌词（译文，偏移在底部歌曲设置里调） */
 export function LyricDrawer({
   open,
   title,
@@ -28,8 +26,6 @@ export function LyricDrawer({
   lines,
   trans,
   offset = 0,
-  onAdjustOffset,
-  onResetOffset,
   currentTime,
   switchingSource,
   onSwitchSource,
@@ -115,37 +111,6 @@ export function LyricDrawer({
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
-      {!loading && !error && lines.length > 0 && onAdjustOffset && (
-        <div className="drawer-offset" role="group" aria-label="歌词偏移">
-          <button
-            type="button"
-            className="btn-quiet drawer-offset-btn"
-            onClick={() => onAdjustOffset(-0.5)}
-            aria-label="歌词提前 0.5 秒"
-            title="歌词提前 0.5 秒"
-          >
-            -0.5s
-          </button>
-          <button
-            type="button"
-            className={`btn-quiet drawer-offset-val num${offset !== 0 ? " is-on" : ""}`}
-            onClick={() => onResetOffset?.()}
-            aria-label={`歌词偏移 ${offset.toFixed(1)} 秒，点击归零`}
-            title="点击归零"
-          >
-            歌词偏移 {offset > 0 ? `+${offset.toFixed(1)}` : offset.toFixed(1)}s
-          </button>
-          <button
-            type="button"
-            className="btn-quiet drawer-offset-btn"
-            onClick={() => onAdjustOffset(0.5)}
-            aria-label="歌词延后 0.5 秒"
-            title="歌词延后 0.5 秒"
-          >
-            +0.5s
-          </button>
-        </div>
-      )}
       <div className="drawer-body">{body}</div>
     </aside>
   );

@@ -26,6 +26,7 @@ import { fmtTime } from "../format";
 import { coverSrc } from "../media";
 import type { SourceOption } from "../capSource";
 import { SeekBar } from "./SeekBar";
+import { SongSettings } from "./SongSettings";
 import { SourceSwitch } from "./SourceSwitch";
 import { StageRail } from "./StageRail";
 
@@ -60,6 +61,9 @@ interface Props {
   lyricOffset?: number;
   onAdjustLyricOffset?: (delta: number) => void;
   onResetLyricOffset?: () => void;
+  lyricSize?: number;
+  lyricColor?: string | null;
+  onAppearance?: (patch: { lyricSize?: number; lyricColor?: string | null }) => void;
   sleepRemainingSec?: number;
   sleepAfterCurrent?: boolean;
   onSetSleep?: (minutes: number | "after" | null) => void;
@@ -125,6 +129,9 @@ export function NowPlaying(props: Props) {
     lyricOffset = 0,
     onAdjustLyricOffset,
     onResetLyricOffset,
+    lyricSize = 28,
+    lyricColor = null,
+    onAppearance,
     sleepRemainingSec = 0,
     sleepAfterCurrent = false,
     onSetSleep,
@@ -533,48 +540,16 @@ export function NowPlaying(props: Props) {
 
         <section className="stage-right" aria-label="歌词">
           {(() => {
-            const showOffset = Boolean(onAdjustLyricOffset) && lyricLines.length > 0;
             const showSource = Boolean(item && item.platform !== "local" && (lyricOverrideActive || (lyricOptions?.length ?? 0) > 0));
-            if (!creditLine && !showSource && !showOffset) return null;
+            if (!creditLine && !showSource) return null;
             return (
               <div className="stage-lyric-head">
                 {creditLine && <p className="stage-credit-line">{creditLine}</p>}
-                {(showOffset || showSource) && (
+                {showSource && (
                   <span className="stage-lyric-source">
                     {lyricOverrideActive && lyricSourceName ? `来自 ${lyricSourceName} 源` : ""}
-                    {showSource && onSwitchLyric && (
+                    {onSwitchLyric && (
                       <SourceSwitch options={lyricOptions} onPick={onSwitchLyric} busy={lyricSwitching} label="换歌词源" />
-                    )}
-                    {showOffset && (
-                      <span className="stage-offset" role="group" aria-label="歌词偏移">
-                        <button
-                          type="button"
-                          className="btn-quiet stage-offset-btn"
-                          onClick={() => onAdjustLyricOffset?.(-0.5)}
-                          aria-label="歌词提前 0.5 秒"
-                          title="歌词提前 0.5 秒"
-                        >
-                          -0.5s
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn-quiet stage-offset-val num${lyricOffset !== 0 ? " is-on" : ""}`}
-                          onClick={() => onResetLyricOffset?.()}
-                          aria-label={`歌词偏移 ${lyricOffset.toFixed(1)} 秒，点击归零`}
-                          title="点击归零"
-                        >
-                          {lyricOffset > 0 ? `+${lyricOffset.toFixed(1)}` : lyricOffset.toFixed(1)}s
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-quiet stage-offset-btn"
-                          onClick={() => onAdjustLyricOffset?.(0.5)}
-                          aria-label="歌词延后 0.5 秒"
-                          title="歌词延后 0.5 秒"
-                        >
-                          +0.5s
-                        </button>
-                      </span>
                     )}
                   </span>
                 )}
@@ -769,6 +744,20 @@ export function NowPlaying(props: Props) {
                 )}
               </div>
             )}
+            <SongSettings
+              variant="stage"
+              resetKey={item?.id}
+              lyricOffset={lyricOffset}
+              hasLyrics={lyricLines.length > 0}
+              onAdjustLyricOffset={onAdjustLyricOffset}
+              onResetLyricOffset={onResetLyricOffset}
+              lyricSize={lyricSize}
+              lyricColor={lyricColor}
+              onAppearance={onAppearance}
+              showTrans={showTrans}
+              hasTrans={lyricTrans.length > 0}
+              onToggleTrans={() => setShowTrans((v) => !v)}
+            />
             <button
               type="button"
               className={`icon-btn${queueOpen ? " is-on" : ""}`}

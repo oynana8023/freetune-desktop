@@ -48,6 +48,8 @@ export interface AppearancePrefs {
   uiScale: number;
   /** 歌词字号 px 24–44 */
   lyricSize: number;
+  /** 歌词颜色 #rrggbb；null 跟随主题 */
+  lyricColor: string | null;
   /** 动效减弱：system 跟随系统 / reduce 强制减弱 / off 不减弱 */
   motion: "system" | "reduce" | "off";
   /** 歌词对齐：follow 跟随皮肤 / center / left */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { Check, Image as ImageIcon, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import type { AppearancePrefs, FontInfo, ResolvedSkin, SkinEditPatch, SkinSummary } from "../../../shared/types";
+import { LyricColorPicker } from "../components/LyricColorPicker";
 
 interface Props {
   skins: SkinSummary[];
@@ -462,6 +463,13 @@ export function AppearancePage({
                 aria-label="歌词字号"
               />
               <span className="skin-slider-val num">{appearance.lyricSize}px</span>
+            </div>
+            <div className="skin-toggle-row">
+              <span className="skin-field-label">歌词颜色</span>
+              <LyricColorPicker
+                value={appearance.lyricColor}
+                onChange={(v) => onAppearance({ lyricColor: v })}
+              />
             </div>
             <div className="skin-toggle-row">
               <span className="skin-field-label">动效减弱</span>

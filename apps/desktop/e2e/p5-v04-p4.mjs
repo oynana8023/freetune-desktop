@@ -208,7 +208,7 @@ try {
       if (fs.existsSync(sf)) {
         const s = JSON.parse(fs.readFileSync(sf, "utf8"));
         s.activeSkin = "morning-fog";
-        s.appearance = { uiFont: null, lyricFont: null, uiScale: 1, lyricSize: 28, motion: "system", lyricAlign: "follow" };
+        s.appearance = { uiFont: null, lyricFont: null, uiScale: 1, lyricSize: 28, lyricColor: null, motion: "system", lyricAlign: "follow" };
         fs.writeFileSync(sf, JSON.stringify(s, null, 2), "utf8");
       }
       const dir = path.join(userData, "skins", createdSkinId);

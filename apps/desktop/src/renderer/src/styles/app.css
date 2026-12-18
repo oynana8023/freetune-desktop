@@ -1241,19 +1241,19 @@ select {
   border-radius: var(--radius-sm);
   font-size: var(--fs-md);
   line-height: 1.6;
-  color: var(--text-secondary);
+  color: var(--lyric-color, var(--text-secondary));
   text-align: left;
   transition: color var(--dur-fast) var(--ease);
 }
 
 .lyric-line:hover {
-  color: var(--text);
+  color: var(--lyric-color, var(--text));
 }
 
 .lyric-line.is-current {
   font-size: var(--fs-lg);
   font-weight: 500;
-  color: var(--accent-text);
+  color: var(--lyric-color, var(--accent-text));
 }
 
 /* ---------- 队列抽屉（L3） ---------- */
@@ -1652,7 +1652,7 @@ select {
   font-size: calc(var(--lyric-size, 28px) * var(--lyrics-scale, 1));
   font-weight: 400;
   line-height: 1.5;
-  color: var(--text);
+  color: var(--lyric-color, var(--text));
   opacity: 0.42;
   text-align: left;
   transition:
@@ -1674,7 +1674,11 @@ select {
 
 /* 当前行卡拉OK：硬边界两段实色，无装饰渐变 */
 .stage-line.is-current .stage-line-text {
-  background-image: linear-gradient(90deg, var(--accent-text) calc(var(--p, 0) * 100%), var(--text-muted) 0);
+  background-image: linear-gradient(
+    90deg,
+    var(--lyric-color, var(--accent-text)) calc(var(--p, 0) * 100%),
+    var(--lyric-rest, var(--text-muted)) 0
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -2048,7 +2052,7 @@ select {
 }
 
 .stage.is-immersive .stage-line:not(.is-current) {
-  color: var(--text-secondary);
+  color: var(--lyric-color, var(--text-secondary));
   opacity: 0.45;
 }
 
@@ -2425,8 +2429,8 @@ select {
 
 .app[data-lyrics-highlight="plain"] .stage-line.is-current .stage-line-text {
   background-image: none;
-  color: var(--accent-text);
-  -webkit-text-fill-color: var(--accent-text);
+  color: var(--lyric-color, var(--accent-text));
+  -webkit-text-fill-color: var(--lyric-color, var(--accent-text));
 }
 
 .app[data-progress-style="bar"] .stage-progress-row .seek {
@@ -6902,6 +6906,7 @@ html[data-reduce-motion="true"] *::after {
 .app[data-wallpaper="true"] .weather-pop,
 .app[data-wallpaper="true"] .chip-pop,
 .app[data-wallpaper="true"] .stage-quality-menu,
+.app[data-wallpaper="true"] .stage-song-panel,
 .app[data-wallpaper="true"] .source-switch-menu,
 .app[data-wallpaper="true"] .pc-dialog,
 .app[data-wallpaper="true"] .skin-select,
@@ -7048,68 +7053,130 @@ html[data-reduce-motion="true"] *::after {
   gap: 8px;
 }
 
-/* 歌词偏移（舞台） */
-.stage-offset {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+/* 歌曲设置（舞台底部 / 迷你播放栏 / 外观页） */
+.stage-song {
+  position: relative;
+}
+
+.stage-song-btn {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.stage-song-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 58;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 264px;
+  padding: 14px;
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
 }
 
-.stage-offset-btn,
-.stage-offset-val {
-  height: 22px;
-  padding: 0 6px;
-  border-radius: calc(var(--radius-sm) - 2px);
-  font-size: 11px;
-  color: var(--text-secondary);
-  white-space: nowrap;
+.stage-song.is-mini .stage-song-panel {
+  bottom: calc(100% + 16px);
 }
 
-.stage-offset-btn:hover,
-.stage-offset-val:hover {
-  background: var(--hover);
-  color: var(--text);
+.stage-song-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.stage-offset-val.is-on {
-  color: var(--accent-text);
-  font-weight: 600;
-  background: var(--accent-tint);
-}
-
-/* 歌词偏移（抽屉） */
-.drawer-offset {
+.stage-song-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 20px;
 }
 
-.drawer-offset-btn,
-.drawer-offset-val {
-  height: 26px;
-  padding: 0 8px;
+.stage-song-label {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.stage-song-val {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.stage-song-val.is-on {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.stage-song-offset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stage-song-step {
+  justify-content: center;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 12px;
   color: var(--text-secondary);
 }
 
-.drawer-offset-btn:hover,
-.drawer-offset-val:hover {
+.stage-song-step:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text);
 }
 
-.drawer-offset-val.is-on {
+.stage-song-step-val {
   color: var(--accent-text);
-  font-weight: 600;
-  background: var(--accent-tint);
+}
+
+.stage-song-range {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.stage-song-toggle .switch {
+  height: 26px;
+}
+
+.lyric-color-picker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lyric-color-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--swatch);
+  transition:
+    transform var(--dur-instant) var(--ease),
+    box-shadow var(--dur-instant) var(--ease);
+}
+
+.lyric-color-swatch.is-auto {
+  background: linear-gradient(135deg, var(--text) 0 50%, var(--accent-text) 50% 100%);
+}
+
+.lyric-color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.lyric-color-swatch.is-active {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
 }
 
 /* 歌词译文（抽屉） */

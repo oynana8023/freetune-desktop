@@ -1577,6 +1577,8 @@ export default function App() {
     setLyricOffset((v) => Math.max(-10, Math.min(10, Math.round((v + delta) * 10) / 10)));
   }, []);
   const resetLyricOffset = useCallback(() => setLyricOffset(0), []);
+  const lyricSizePref = settings?.appearance.lyricSize ?? 28;
+  const lyricColorPref = settings?.appearance.lyricColor ?? null;
   const [switchingSource, setSwitchingSource] = useState(false);
   // 逐能力换源：按 曲目+能力 记在会话内，换歌不串
   const [capOverrides, setCapOverrides] = useState<Record<string, CapOverride>>({});
@@ -1829,10 +1831,12 @@ export default function App() {
       }),
       currentTime: Math.max(0, currentTime - lyricOffset),
       playing,
-      theme: skin ? lyricTheme(skin) : {},
+      theme: skin
+        ? { ...lyricTheme(skin), ...(lyricColorPref ? { "--lyric-color": lyricColorPref } : {}) }
+        : {},
     };
     window.freetune.lyricWin.pushState(state);
-  }, [currentItem, lyricLines, transAligned, currentTime, lyricOffset, playing, skin]);
+  }, [currentItem, lyricLines, transAligned, currentTime, lyricOffset, playing, skin, lyricColorPref]);
 
   const currentSourceName = useMemo(() => {
     if (!currentItem) return "";
@@ -2153,6 +2157,7 @@ export default function App() {
                   lyricFont: null,
                   uiScale: 1,
                   lyricSize: 28,
+                  lyricColor: null,
                   motion: "system",
                   lyricAlign: "follow",
                 }
@@ -2203,6 +2208,13 @@ export default function App() {
         queueOpen={queueOpen}
         commentsOpen={commentOpen}
         canComment={canComment}
+        lyricOffset={lyricOffset}
+        hasLyrics={lyricLines.length > 0}
+        onAdjustLyricOffset={adjustLyricOffset}
+        onResetLyricOffset={resetLyricOffset}
+        lyricSize={lyricSizePref}
+        lyricColor={lyricColorPref}
+        onAppearance={(patch) => void handleAppearance(patch)}
         onToggle={togglePlay}
         onPrev={() => step(-1)}
         onNext={() => step(1)}
@@ -2223,8 +2235,6 @@ export default function App() {
         trans={transAligned}
         currentTime={currentTime}
         offset={lyricOffset}
-        onAdjustOffset={adjustLyricOffset}
-        onResetOffset={resetLyricOffset}
         switchingSource={switchingSource}
         onSwitchSource={switchSourceHandler}
         onClose={() => setLyricOpen(false)}
@@ -2279,6 +2289,9 @@ export default function App() {
           lyricOffset={lyricOffset}
           onAdjustLyricOffset={adjustLyricOffset}
           onResetLyricOffset={resetLyricOffset}
+          lyricSize={lyricSizePref}
+          lyricColor={lyricColorPref}
+          onAppearance={(patch) => void handleAppearance(patch)}
           credits={lyricCredits}
           upcoming={upcoming}
           playlists={playlists.map((p) => ({ id: p.id, name: p.name }))}
