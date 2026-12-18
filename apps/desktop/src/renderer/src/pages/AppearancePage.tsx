@@ -281,6 +281,7 @@ export function AppearancePage({
                       <label key={f.key} className="skin-color-field" title={`${f.label} ${val}`}>
                         <span className="skin-color-swatch" style={{ background: val }} aria-hidden />
                         <span className="skin-color-label">{f.label}</span>
+                        <span className="skin-color-hex num">{hex.toUpperCase()}</span>
                         <input
                           type="color"
                           className="skin-color-input"

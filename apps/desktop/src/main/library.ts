@@ -415,3 +415,24 @@ export function isLocalTrack(item: unknown): item is MusicItem {
   if (it.platform !== "local" || typeof it.id !== "string") return false;
   return load().localTracks.some((t) => t.id === it.id);
 }
+
+const MAX_SIDECAR_LYRIC_BYTES = 512 * 1024;
+
+/** 读取本地曲目同目录同名 .lrc 歌词（存在且可读时返回原文，否则空串） */
+export function readLocalLyric(item: unknown): { rawLrc: string } {
+  if (!isLocalTrack(item)) throw new Error("本地曲目不在音乐库中");
+  const audio = item.id;
+  const base = audio.replace(/\.[^.\\/]+$/, "");
+  const candidates = [`${base}.lrc`, `${audio}.lrc`];
+  for (const file of candidates) {
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size === 0 || stat.size > MAX_SIDECAR_LYRIC_BYTES) continue;
+      const raw = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+      if (raw.trim()) return { rawLrc: raw };
+    } catch {
+      // 没有同名歌词文件时继续尝试下一个候选
+    }
+  }
+  return { rawLrc: "" };
+}

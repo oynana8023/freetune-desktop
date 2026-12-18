@@ -551,7 +551,7 @@ try {
     count: document.querySelectorAll(".settings-nav .settings-nav-btn").length,
     active: (document.querySelector(".settings-nav-btn.is-active")?.textContent || "").trim(),
   }));
-  expect(navInfo.count === 7 && navInfo.active === "通用", `设置页分组锚点导航（${navInfo.count} 项，默认高亮 ${navInfo.active}）`);
+  expect(navInfo.count === 9 && navInfo.active === "通用", `设置页分组锚点导航（${navInfo.count} 项，默认高亮 ${navInfo.active}）`);
   const sectionVisible = (id, label, allowBottom = false) =>
     win.waitForFunction(
       ({ secId, want, bottomOk }) => {

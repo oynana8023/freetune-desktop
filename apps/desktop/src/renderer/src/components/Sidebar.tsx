@@ -25,6 +25,8 @@ export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props)
       key={id}
       type="button"
       className={`side-item${view === id ? " active" : ""}`}
+      aria-label={label}
+      title={label}
       aria-current={view === id ? "page" : undefined}
       onClick={() => onNavigate(id)}
     >
@@ -49,13 +51,15 @@ export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props)
         <button
           type="button"
           className={`side-item${view === "plugins" ? " active" : ""}`}
+          aria-label="插件中心"
+          title="插件中心"
           aria-current={view === "plugins" ? "page" : undefined}
           onClick={() => onNavigate("plugins")}
         >
           <Plug size={18} strokeWidth={1.5} aria-hidden />
           <span className="side-text">插件中心</span>
           {pluginCount > 0 && (
-            <span className="side-badge num" aria-label={`${pluginCount} 个音源`}>
+            <span className="side-badge num" aria-hidden="true">
               {pluginCount}
             </span>
           )}
@@ -63,6 +67,8 @@ export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props)
         <button
           type="button"
           className={`side-item${view === "appearance" ? " active" : ""}`}
+          aria-label="外观"
+          title="外观"
           aria-current={view === "appearance" ? "page" : undefined}
           onClick={() => onNavigate("appearance")}
         >
@@ -72,6 +78,8 @@ export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props)
         <button
           type="button"
           className={`side-item${view === "settings" ? " active" : ""}`}
+          aria-label="设置"
+          title="设置"
           aria-current={view === "settings" ? "page" : undefined}
           onClick={() => onNavigate("settings")}
         >

@@ -154,8 +154,8 @@ try {
   });
   log("B typography | title:", JSON.stringify(titleStyle), "| lines:", JSON.stringify(lineStyles), "| rail:", railText.slice(0, 60), "| creditLine:", creditN);
   expect(titleStyle.size === "24px" && titleStyle.weight === "600", "歌名 24/600");
-  expect(lineStyles.cur && lineStyles.cur.size === "28px" && lineStyles.cur.weight === "600" && Number(lineStyles.cur.opacity) > 0.95, "当前歌词 28px/600/100%");
-  expect(lineStyles.other && Number(lineStyles.other.opacity) > 0.3 && Number(lineStyles.other.opacity) < 0.5, "其余歌词 38–45% 透明");
+  expect(lineStyles.cur && lineStyles.cur.size === "24px" && lineStyles.cur.weight === "600" && Number(lineStyles.cur.opacity) > 0.95, "当前歌词 24px/600/100%");
+  expect(lineStyles.other && Number(lineStyles.other.opacity) > 0.45 && Number(lineStyles.other.opacity) < 0.65, "其余歌词 50–60% 透明");
   expect(railText.includes("·"), "唱片内页显示 来源 · 音质");
   expect(railHeading === "接下来播放", "右栏含「接下来播放」");
   expect(nextCount > 0, "接下来播放有下一首预告");

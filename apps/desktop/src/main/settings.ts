@@ -2,7 +2,7 @@ import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_DAY_SKIN, DEFAULT_NIGHT_SKIN } from "../shared/defaults";
-import type { AppearancePrefs, DesktopLyricsPrefs, Settings } from "../shared/types";
+import type { AppearancePrefs, DesktopLyricsPrefs, Settings, WindowBounds } from "../shared/types";
 
 export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
   open: false,
@@ -10,7 +10,22 @@ export const DEFAULT_DESKTOP_LYRICS: DesktopLyricsPrefs = {
   fontSize: 28,
   opacity: 0.85,
   bounds: null,
+  align: "center",
+  showTranslation: true,
+  fontWeight: "bold",
 };
+
+function normalizeWindowBounds(b: unknown): WindowBounds | null {
+  if (!b || typeof b !== "object") return null;
+  const r = b as Record<string, unknown>;
+  const x = Number(r.x);
+  const y = Number(r.y);
+  const width = Number(r.width);
+  const height = Number(r.height);
+  if (![x, y, width, height].every(Number.isFinite)) return null;
+  if (width < 1024 || height < 680 || width > 8000 || height > 8000) return null;
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+}
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   uiFont: null,
@@ -55,6 +70,8 @@ const DEFAULTS: Settings = {
   nightSkinId: DEFAULT_NIGHT_SKIN,
   closeAction: "ask",
   appearance: DEFAULT_APPEARANCE,
+  windowBounds: null,
+  windowMaximized: false,
 };
 let cached: Settings | null = null;
 
@@ -64,11 +81,20 @@ function settingsFile(): string {
 
 function normalize(raw: Partial<Settings> | null | undefined): Settings {
   const base = raw ?? {};
+  const dl: Partial<DesktopLyricsPrefs> = base.desktopLyrics ?? {};
   const merged: Settings = {
     ...DEFAULTS,
     ...base,
-    desktopLyrics: { ...DEFAULT_DESKTOP_LYRICS, ...(base.desktopLyrics ?? {}) },
+    desktopLyrics: {
+      ...DEFAULT_DESKTOP_LYRICS,
+      ...dl,
+      align: dl.align === "left" ? "left" : "center",
+      showTranslation: dl.showTranslation !== false,
+      fontWeight: dl.fontWeight === "normal" ? "normal" : "bold",
+    },
     appearance: normalizeAppearance({ ...DEFAULT_APPEARANCE, ...(base.appearance ?? {}) }),
+    windowBounds: normalizeWindowBounds(base.windowBounds),
+    windowMaximized: base.windowMaximized === true,
   };
   if (typeof merged.autoTheme !== "boolean") merged.autoTheme = DEFAULTS.autoTheme;
   if (!merged.daySkinId) merged.daySkinId = DEFAULTS.daySkinId;

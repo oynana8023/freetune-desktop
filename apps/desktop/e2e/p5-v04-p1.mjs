@@ -35,12 +35,13 @@ try {
   /* ---- A. 设置页「关闭窗口时」 ---- */
   await win.click('.side-item:has-text("设置")');
   await win.waitForSelector(".settings-seg", { timeout: 8000 });
-  const segs = (await win.locator(".settings-seg-btn").allInnerTexts()).map(clean);
-  const activeSeg = clean(await win.locator(".settings-seg-btn.is-active").innerText());
+  const closeSeg = win.locator('.settings-row:has-text("关闭窗口时") .settings-seg');
+  const segs = (await closeSeg.locator(".settings-seg-btn").allInnerTexts()).map(clean);
+  const activeSeg = clean(await closeSeg.locator(".settings-seg-btn.is-active").innerText());
   log("A close seg:", segs.join(" / "), "| active:", activeSeg);
   expect(segs.join("|") === "每次询问|最小化到托盘|彻底退出", "关闭窗口时提供 3 个选项");
   expect(activeSeg === "每次询问", "默认每次询问");
-  await win.click('.settings-seg-btn:has-text("彻底退出")');
+  await win.click('.settings-row:has-text("关闭窗口时") .settings-seg-btn:has-text("彻底退出")');
   await win.waitForTimeout(500);
   expect(readSettings().closeAction === "quit", "设置页可切换关闭行为并持久化");
   await win.click('.settings-seg-btn:has-text("每次询问")');

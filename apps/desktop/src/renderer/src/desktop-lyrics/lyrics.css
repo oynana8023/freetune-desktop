@@ -5,7 +5,7 @@
   --border: rgba(24, 36, 32, 0.12);
   --text: #1e2a27;
   --text-secondary: #5c6b67;
-  --text-muted: #8d9a96;
+  --text-muted: #667570;
   --accent: #2f8f7f;
   --accent-text: #1f6e60;
   --on-accent: #ffffff;
@@ -120,6 +120,25 @@ button:disabled {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 对齐与字重（设置页高级选项） */
+.dlw[data-align="left"] .dlw-box {
+  text-align: left;
+}
+
+.dlw[data-align="center"] .dlw-box {
+  text-align: center;
+}
+
+.dlw[data-weight="normal"] .dlw-cur,
+.dlw[data-weight="normal"] .dlw-cur.is-plain {
+  font-weight: 400;
+}
+
+.dlw[data-weight="bold"] .dlw-cur,
+.dlw[data-weight="bold"] .dlw-cur.is-plain {
+  font-weight: 600;
 }
 
 .dlw-cur.is-plain {

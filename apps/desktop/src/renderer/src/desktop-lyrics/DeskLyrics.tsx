@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { Droplet, Lock, LockOpen, Minus, Plus, X } from "lucide-react";
 import type { DesktopLyricsPrefs, DesktopLyricsState } from "../../../shared/types";
 
-const DEFAULT_PREFS: DesktopLyricsPrefs = { open: true, locked: false, fontSize: 28, opacity: 0.85, bounds: null };
+const DEFAULT_PREFS: DesktopLyricsPrefs = {
+  open: true,
+  locked: false,
+  fontSize: 28,
+  opacity: 0.85,
+  bounds: null,
+  align: "center",
+  showTranslation: true,
+  fontWeight: "bold",
+};
 const FONT_MIN = 16;
 const FONT_MAX = 48;
 const FONT_STEP = 4;
@@ -128,7 +137,7 @@ export function DeskLyrics() {
           <span className="dlw-cur" style={{ "--p": progress } as CSSProperties}>
             {currentLine?.text ?? ""}
           </span>
-          {currentLine?.trans && <span className="dlw-trans">{currentLine.trans}</span>}
+          {prefs.showTranslation && currentLine?.trans && <span className="dlw-trans">{currentLine.trans}</span>}
         </div>
         <p className="dlw-next">{nextLine?.text ?? "\u00a0"}</p>
       </>
@@ -147,6 +156,8 @@ export function DeskLyrics() {
   return (
     <div
       className={`dlw${locked ? " is-locked" : ""}${nearUnlock ? " is-armed" : ""}`}
+      data-align={prefs.align}
+      data-weight={prefs.fontWeight}
       role="region"
       aria-label="桌面歌词"
       style={

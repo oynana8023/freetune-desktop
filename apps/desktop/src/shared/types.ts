@@ -26,6 +26,13 @@ export interface City {
 export type LocationConsent = "granted" | "denied" | null;
 export type CloseAction = "ask" | "tray" | "quit";
 
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Settings {
   locationConsent: LocationConsent;
   city: City | null;
@@ -39,6 +46,9 @@ export interface Settings {
   closeAction: CloseAction;
   /** 外观 DIY：字体 / 字号 / 动效 / 歌词对齐 */
   appearance: AppearancePrefs;
+  /** 上次关闭时的主窗口位置与大小；null 用默认 1280×800 */
+  windowBounds: WindowBounds | null;
+  windowMaximized: boolean;
 }
 
 export interface AppearancePrefs {
@@ -409,6 +419,9 @@ export interface DesktopLyricsPrefs {
   fontSize: number;
   opacity: number;
   bounds: DesktopLyricsBounds | null;
+  align: "center" | "left";
+  showTranslation: boolean;
+  fontWeight: "normal" | "bold";
 }
 
 export interface DesktopLyricLine {

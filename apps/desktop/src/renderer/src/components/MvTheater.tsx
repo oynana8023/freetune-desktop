@@ -6,6 +6,7 @@ import { fmtTime } from "../format";
 import type { MvRequest } from "../normalize";
 import type { SourceOption } from "../capSource";
 import { SourceSwitch } from "./SourceSwitch";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   request: MvRequest;
@@ -35,6 +36,9 @@ export function MvTheater({
   onClose,
   onNeedLogin,
 }: Props) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(dialogRef, true);
+
   const [mv, setMv] = useState<MvItem | null>(null);
   const [src, setSrc] = useState("");
   const [step, setStep] = useState<Step>("resolving");
@@ -183,6 +187,8 @@ export function MvTheater({
       role="dialog"
       aria-modal="true"
       aria-label="MV 剧场"
+      ref={dialogRef}
+      tabIndex={-1}
       onMouseMove={wake}
     >
       <header className="mv-head">

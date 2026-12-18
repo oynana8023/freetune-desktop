@@ -74,6 +74,21 @@ const CREDIT_ROLES: Record<string, string> = {
 
 const CREDIT_PRIORITY = ["作词", "作曲", "编曲", "制作人", "词曲", "演唱"];
 
+function creditRoleOf(label: string): string | undefined {
+  const k = label.trim();
+  return CREDIT_ROLES[k.toUpperCase()] ?? CREDIT_ROLES[k];
+}
+
+/** 判断一行文本是否为「角色：姓名」形式的演职员信息（例如 作词 : 某某） */
+function isCreditLine(text: string): boolean {
+  const m = text.match(/^([^\s:：]{1,6})\s*[:：]\s*(.+)$/);
+  if (!m) return false;
+  const role = creditRoleOf(m[1]);
+  if (!role) return false;
+  const name = m[2].replace(/\s+/g, " ").trim();
+  return Boolean(name) && name.length <= 60;
+}
+
 /** 从原始 LRC 头部提取「词/曲/编/制作」等演职员行（只认已知角色名，避免把歌词里的冒号当职员） */
 export function parseCredits(rawLrc?: string | null): LyricCredit[] {
   const found = new Map<string, string>();
@@ -82,8 +97,7 @@ export function parseCredits(rawLrc?: string | null): LyricCredit[] {
     if (!line) continue;
     const m = line.match(/^([^\s:：]{1,6})\s*[:：]\s*(.+)$/);
     if (!m) continue;
-    const key = m[1].trim().toUpperCase();
-    const role = CREDIT_ROLES[key] ?? CREDIT_ROLES[m[1].trim()];
+    const role = creditRoleOf(m[1]);
     const name = m[2].replace(/\s+/g, " ").trim();
     if (!role || !name || name.length > 60) continue;
     if (!found.has(role)) found.set(role, name);
@@ -106,9 +120,10 @@ export interface NormalizedLyric {
 
 const INSTRUMENTAL_RE = /纯音乐|instrumental|没有填词/i;
 
-/** 插件原始歌词归一：纯音乐只有一句占位时改用「纯音乐，请欣赏」，译文单独解析 */
+/** 插件原始歌词归一：纯音乐只有一句占位时改用「纯音乐，请欣赏」，译文单独解析，带时间戳的演职员行不进入歌词正文 */
 export function normalizeLyric(rawLrc: string | null | undefined, translation?: string | null): NormalizedLyric {
-  const lines = parseLrc(rawLrc ?? "");
+  const raw = parseLrc(rawLrc ?? "");
+  const lines = raw.filter((l) => !isCreditLine(l.text));
   if (lines.length === 1 && INSTRUMENTAL_RE.test(lines[0].text)) {
     return { lines: [{ time: 0, text: "纯音乐，请欣赏" }], trans: [] };
   }

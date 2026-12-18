@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
-import { appRoot, fixtures, repo, shots } from "./_paths.mjs";
+import { appRoot, fixtures, repo, shots, userData } from "./_paths.mjs";
 
 const require = createRequire(path.join(repo, "package.json"));
 const { _electron: electron } = require("playwright-core");
@@ -150,7 +150,7 @@ fs.writeFileSync(reservedPath, JSON.stringify({ ...NIGHT_SKIN, id: "morning-fog"
 
 /* 重置测试状态：内置皮肤、默认桌面歌词偏好、清掉残留的自装皮肤 */
 {
-  const settingsPath = path.join(appRoot, ".userdata/settings.json");
+  const settingsPath = path.join(userData, "settings.json");
   if (fs.existsSync(settingsPath)) {
     const s = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
     s.activeSkin = "morning-fog";
@@ -160,7 +160,7 @@ fs.writeFileSync(reservedPath, JSON.stringify({ ...NIGHT_SKIN, id: "morning-fog"
     s.desktopLyrics = { open: false, locked: false, fontSize: 28, opacity: 0.85, bounds: null };
     fs.writeFileSync(settingsPath, JSON.stringify(s, null, 2));
   }
-  fs.rmSync(path.join(appRoot, ".userdata/skins/night-sail"), { recursive: true, force: true });
+  fs.rmSync(path.join(userData, "skins", "night-sail"), { recursive: true, force: true });
 }
 
 const app = await electron.launch({ args: [appRoot], cwd: appRoot });let lyricWin = null;
@@ -172,7 +172,7 @@ try {
   await win.waitForFunction(() => (document.querySelector(".side-foot")?.textContent || "").includes("就绪"), null, { timeout: 30000 });
 
   const cssVar = (name) => win.evaluate((n) => document.documentElement.style.getPropertyValue(n).trim(), name);
-  const settingsFile = path.join(appRoot, ".userdata/settings.json");
+  const settingsFile = path.join(userData, "settings.json");
   const readSettings = () => JSON.parse(fs.readFileSync(settingsFile, "utf8"));
 
   // ---- 1. 默认晨雾 ----
@@ -380,7 +380,7 @@ try {
   const rm = await win.evaluate(() => window.freetune.skin.remove("night-sail"));
   log("cleanup remove:", rm.ok ? `active=${rm.data.list.activeId}` : rm.error.message);
   await win.waitForFunction(() => document.querySelector(".app")?.getAttribute("data-cover-shape") === "card", null, { timeout: 5000 });
-  log("final --bg:", await cssVar("--bg"), "| skin dir exists:", fs.existsSync(path.join(appRoot, ".userdata/skins/night-sail")));
+  log("final --bg:", await cssVar("--bg"), "| skin dir exists:", fs.existsSync(path.join(userData, "skins", "night-sail")));
 
   log("DONE");
 } catch (e) {

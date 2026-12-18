@@ -12,6 +12,7 @@ import type {
 import { errMessage, unwrap } from "../api";
 import { CAPABILITY_LABELS } from "../normalize";
 import { coverSrc } from "../media";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   plugins: PluginMeta[];
@@ -80,6 +81,8 @@ export function PluginCenterPage({
   const [rowError, setRowError] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<string | null>(null);
   const confirmRowTimer = useRef<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, Boolean(parsed));
 
   useEffect(() => {
     return () => {
@@ -313,6 +316,36 @@ export function PluginCenterPage({
         </div>
       </header>
 
+      {installed.length === 0 && (
+        <div className="pc-guide" aria-label="接入音源指引">
+          <h2 className="section-title">三步接入音源</h2>
+          <ol className="pc-guide-steps">
+            <li>
+              <span className="pc-guide-num num">1</span>
+              <div>
+                <strong>粘贴订阅地址</strong>
+                <p>在下方粘贴 Gitee / GitHub 仓库或订阅清单地址，解析出可用音源。</p>
+              </div>
+            </li>
+            <li>
+              <span className="pc-guide-num num">2</span>
+              <div>
+                <strong>选择并导入</strong>
+                <p>勾选需要的音源后导入；离线包可以点「导入本地插件」安装。</p>
+              </div>
+            </li>
+            <li>
+              <span className="pc-guide-num num">3</span>
+              <div>
+                <strong>开始播放</strong>
+                <p>回到发现、搜索或音乐库即可播放；需要账号的音源可在下方卡片登录。</p>
+              </div>
+            </li>
+          </ol>
+          <p className="pc-guide-note">FreeTune 本体不内置音源；凭据只存本机，不会上传。</p>
+        </div>
+      )}
+
       {(subOpen || installed.length === 0) && subCard}
 
       {rowError && (
@@ -436,9 +469,9 @@ export function PluginCenterPage({
                                 ? `状态读取失败：${a.error}`
                                 : meta.supportsQr
                                   ? meta.supportsWx
-                                    ? "支持扫码 / 微信扫码 / Cookie"
-                                    : "支持扫码或 Cookie"
-                                  : "需要粘贴 Cookie"}
+                                    ? "支持扫码 / 微信扫码 / 网页凭证"
+                                    : "支持扫码或网页凭证"
+                                  : "需要粘贴网页凭证"}
                           </span>
                         </span>
                         <span className="pc-account-actions">
@@ -475,7 +508,7 @@ export function PluginCenterPage({
             if (e.target === e.currentTarget) closeDialog();
           }}
         >
-          <div className="pc-dialog" role="dialog" aria-modal="true" aria-label="选择要导入的音源">
+          <div className="pc-dialog" role="dialog" aria-modal="true" aria-label="选择要导入的音源" ref={dialogRef} tabIndex={-1}>
             <header className="pc-dialog-head">
               <div className="pc-dialog-title-row">
                 <h2 className="section-title">选择要导入的音源</h2>

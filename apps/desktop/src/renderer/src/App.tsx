@@ -4,6 +4,7 @@ import type {
   City,
   AppearancePrefs,
   CloseAction,
+  DesktopLyricsPrefs,
   DesktopLyricsState,
   FontInfo,
   InstalledPlugin,
@@ -25,7 +26,7 @@ import { normalizeLyric, alignTranslations, parseCredits, type LyricCredit, type
 import { cacheAudioUrl, coverSrc } from "./media";
 import { applyAppearancePrefs, applyCustomFonts, applySkinVariables, lyricTheme } from "./skin";
 import { fmtTime } from "./format";
-import { normText, pluginHas, type DetailTarget, type MvRequest } from "./normalize";
+import { normText, pluginHas, sourceLabel, type DetailTarget, type MvRequest } from "./normalize";
 import {
   capKey,
   capOptions,
@@ -66,6 +67,45 @@ const LYRIC_OFFSET_KEY = "ft.lyricOffset";
 const RESUME_KEY = "ft.resume.v1";
 const RESUME_MAX_AGE = 30 * 24 * 3600 * 1000;
 const RESUME_MAX_ENTRIES = 200;
+const SESSION_KEY = "ft.session.v1";
+const MAX_SESSION_QUEUE = 300;
+
+interface PlayerSession {
+  queue: MusicItem[];
+  index: number;
+}
+
+function readPlayerSession(): PlayerSession | null {
+  try {
+    const raw = JSON.parse(readPref(SESSION_KEY) || "null") as unknown;
+    if (!raw || typeof raw !== "object") return null;
+    const r = raw as Record<string, unknown>;
+    if (!Array.isArray(r.queue)) return null;
+    const queue = r.queue.filter((it): it is MusicItem => {
+      if (!it || typeof it !== "object") return false;
+      const x = it as Record<string, unknown>;
+      return typeof x.id === "string" && typeof x.platform === "string" && typeof x.title === "string";
+    }).slice(0, MAX_SESSION_QUEUE);
+    if (!queue.length) return null;
+    const idx = Number(r.index);
+    const index = Number.isInteger(idx) && idx >= 0 && idx < queue.length ? idx : 0;
+    return { queue, index };
+  } catch {
+    return null;
+  }
+}
+
+function serializePlayerSession(queue: MusicItem[], index: number): string {
+  if (!queue.length) return "";
+  const safeIndex = Math.max(0, Math.min(index, queue.length - 1));
+  let start = 0;
+  let items = queue;
+  if (queue.length > MAX_SESSION_QUEUE) {
+    start = Math.max(0, Math.min(safeIndex - 100, queue.length - MAX_SESSION_QUEUE));
+    items = queue.slice(start, start + MAX_SESSION_QUEUE);
+  }
+  return JSON.stringify({ queue: items, index: safeIndex - start });
+}
 
 interface ResumeEntry {
   t: number;
@@ -157,6 +197,7 @@ function readPref(key: string): string {
 
 export default function App() {
   const [view, setView] = useState<View>("discover");
+  const [searchFocusTick, setSearchFocusTick] = useState(0);
 
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
   const [pluginsLoaded, setPluginsLoaded] = useState(false);
@@ -172,13 +213,40 @@ export default function App() {
   const [consentOpen, setConsentOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastTimers = useRef<Map<number, number>>(new Map());
 
   const readyPlugins = useMemo(() => plugins.filter((p) => !p.failed), [plugins]);
 
-  const toast = useCallback((text: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id);
+    if (timer) {
+      window.clearTimeout(timer);
+      toastTimers.current.delete(id);
+    }
+    setToasts((t) => t.filter((x) => x.id !== id));
+  }, []);
+
+  const toast = useCallback(
+    (text: string) => {
+      const msg = text.trim();
+      if (!msg) return;
+      const id = Date.now() + Math.random();
+      setToasts((t) => {
+        if (t.some((x) => x.text === msg)) return t;
+        return [...t, { id, text: msg }].slice(-3);
+      });
+      const timer = window.setTimeout(() => dismissToast(id), 3200);
+      toastTimers.current.set(id, timer);
+    },
+    [dismissToast]
+  );
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
   useEffect(() => window.freetune.app.onCloseRequest(() => setCloseOpen(true)), []);
@@ -518,6 +586,7 @@ export default function App() {
 
   // ---- 桌面歌词悬窗 ----
   const [lyricWinOpen, setLyricWinOpen] = useState(false);
+  const [lyricPrefs, setLyricPrefs] = useState<DesktopLyricsPrefs | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -527,12 +596,31 @@ export default function App() {
         if (!cancelled && r.ok) setLyricWinOpen(r.data);
       })
       .catch(() => {});
+    void window.freetune.lyricWin
+      .getPrefs()
+      .then((r) => {
+        if (!cancelled && r.ok) setLyricPrefs(r.data);
+      })
+      .catch(() => {});
     const off = window.freetune.lyricWin.onOpenChange((open) => setLyricWinOpen(open));
+    const offPrefs = window.freetune.lyricWin.onPrefs((prefs) => setLyricPrefs(prefs));
     return () => {
       cancelled = true;
       off();
+      offPrefs();
     };
   }, []);
+
+  const handleDesktopLyrics = useCallback(
+    async (patch: Partial<DesktopLyricsPrefs>) => {
+      try {
+        setLyricPrefs(unwrap(await window.freetune.lyricWin.setPrefs(patch)));
+      } catch (e) {
+        toast(`保存桌面歌词设置失败：${errMessage(e)}`);
+      }
+    },
+    [toast]
+  );
 
   const toggleDesktopLyrics = useCallback(async () => {
     try {
@@ -826,7 +914,9 @@ export default function App() {
 
   // ---- 播放器 ----
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [queue, setQueue] = useState<MusicItem[]>([]);
+  const sessionInitRef = useRef<PlayerSession | null | undefined>(undefined);
+  if (sessionInitRef.current === undefined) sessionInitRef.current = readPlayerSession();
+  const [queue, setQueue] = useState<MusicItem[]>(() => sessionInitRef.current?.queue ?? []);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -840,6 +930,7 @@ export default function App() {
     const n = Number(readPref(VOLUME_KEY));
     return Number.isFinite(n) && readPref(VOLUME_KEY) !== "" ? Math.min(1, Math.max(0, n)) : 1;
   });
+  const lastVolumeRef = useRef(0.8);
   const [qualityPref, setQualityPref] = useState<QualityTier>(() => {
     try {
       const v = window.localStorage.getItem(QUALITY_KEY);
@@ -1096,6 +1187,7 @@ export default function App() {
 
   /** 切换音质档位：持久化偏好并在当前曲目上保进度重取流 */
   const changeQuality = useCallback(async (q: QualityTier) => {
+    if (q === qualityPrefRef.current) return;
     setQualityPref(q);
     qualityPrefRef.current = q;
     try {
@@ -1140,9 +1232,42 @@ export default function App() {
   fallbackApiRef.current = { find: findAltSource, play: playAt };
   const audioErrorTriedRef = useRef<Set<string>>(new Set());
   const localMetaUpdatedRef = useRef<Set<string>>(new Set());
+  const playerSessionReadyRef = useRef(false);
+
+  // 恢复上次会话队列（暂停态，不自动播流）：等用户点播放/切歌时再取流
+  useEffect(() => {
+    const init = sessionInitRef.current;
+    if (init && init.queue.length && indexRef.current < 0) {
+      const item = init.queue[init.index];
+      const saved = item ? getResumeSeconds(`${item.platform}:${item.id}`) : 0;
+      queueRef.current = init.queue;
+      indexRef.current = init.index;
+      setQueue(init.queue);
+      setCurrentIndex(init.index);
+      if (item?.duration) setDuration(item.duration);
+      if (saved > 0) {
+        currentTimeRef.current = saved;
+        setCurrentTime(saved);
+      }
+    }
+    playerSessionReadyRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!playerSessionReadyRef.current) return;
+    if (!queue.length) {
+      persistPref(SESSION_KEY, "");
+      return;
+    }
+    if (currentIndex < 0) return;
+    persistPref(SESSION_KEY, serializePlayerSession(queue, currentIndex));
+  }, [queue, currentIndex]);
 
   useEffect(() => {
     persistPref(VOLUME_KEY, String(Math.round(volume * 100) / 100));
+  }, [volume]);
+  useEffect(() => {
+    if (volume > 0) lastVolumeRef.current = volume;
   }, [volume]);
   useEffect(() => {
     persistPref(SHUFFLE_KEY, shuffle ? "1" : "0");
@@ -1315,10 +1440,29 @@ export default function App() {
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !audio.src) return;
-    if (audio.paused) void audio.play().catch(() => toast("播放失败，请重试"));
-    else audio.pause();
+    const list = queueRef.current;
+    const idx = indexRef.current;
+    if (audio && audio.src) {
+      if (audio.paused) void audio.play().catch(() => toast("播放失败，请重试"));
+      else audio.pause();
+      return;
+    }
+    if (idx >= 0 && list[idx]) void playAtRef.current(list, idx);
   }, [toast]);
+
+  const toggleMute = useCallback(() => {
+    setVolume((v) => {
+      if (v > 0) {
+        lastVolumeRef.current = v;
+        return 0;
+      }
+      return lastVolumeRef.current > 0 ? lastVolumeRef.current : 0.8;
+    });
+  }, []);
+
+  const changeVolumeBy = useCallback((delta: number) => {
+    setVolume((v) => Math.min(1, Math.max(0, Math.round((v + delta) * 100) / 100)));
+  }, []);
 
   const step = useCallback(
     (dir: number) => {
@@ -1495,7 +1639,11 @@ export default function App() {
     next: () => step(1),
     play: () => {
       const a = audioRef.current;
-      if (a && a.src && a.paused) void a.play().catch(() => {});
+      if (a && a.src) {
+        if (a.paused) void a.play().catch(() => {});
+      } else if (indexRef.current >= 0) {
+        void playAtRef.current(queueRef.current, indexRef.current);
+      }
     },
     pause: () => audioRef.current?.pause(),
     seekTo: seek,
@@ -1690,6 +1838,82 @@ export default function App() {
     setDetailStack(detailStackRef.current);
   }, []);
 
+  const focusSearch = useCallback(() => {
+    navigate("search");
+    setStageOpen(false);
+    setLyricOpen(false);
+    setQueueOpen(false);
+    setCommentOpen(false);
+    setSearchFocusTick((t) => t + 1);
+  }, [navigate]);
+
+  // 本地快捷键：播放/切歌/进度/音量/歌词/队列/随机/循环/搜索
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      const typing = Boolean(target && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable));
+      if (document.querySelector('[aria-modal="true"], .modal-backdrop')) return;
+      const findCombo = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f";
+      if (findCombo) {
+        e.preventDefault();
+        focusSearch();
+        return;
+      }
+      if (typing || e.isComposing) return;
+      if (e.key === "Escape") return;
+      if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod) {
+        if (!e.altKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          step(e.key === "ArrowLeft" ? -1 : 1);
+        }
+        return;
+      }
+      if (e.altKey) return;
+      const interactive = Boolean(target?.closest?.('button, a, [role="button"], [role="tab"], [role="menuitem"], summary'));
+      const key = e.key;
+      if (key === " " || key === "Spacebar") {
+        if (interactive) return;
+        e.preventDefault();
+        togglePlay();
+        return;
+      }
+      if (e.shiftKey) return;
+      if (key === "ArrowLeft" || key === "ArrowRight") {
+        e.preventDefault();
+        actionRef.current.seekBy(key === "ArrowLeft" ? -5 : 5);
+        return;
+      }
+      if (key === "ArrowUp" || key === "ArrowDown") {
+        e.preventDefault();
+        changeVolumeBy(key === "ArrowUp" ? 0.05 : -0.05);
+        return;
+      }
+      const lower = key.toLowerCase();
+      if (lower === "m") {
+        e.preventDefault();
+        toast(volumeRef.current > 0 ? "已静音" : "已取消静音");
+        toggleMute();
+      } else if (lower === "l") {
+        e.preventDefault();
+        toggleLyric();
+      } else if (lower === "q") {
+        e.preventDefault();
+        toggleQueue();
+      } else if (lower === "s") {
+        e.preventDefault();
+        setShuffle((v) => !v);
+      } else if (lower === "r") {
+        e.preventDefault();
+        cycleRepeat();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [focusSearch, togglePlay, step, changeVolumeBy, toggleMute, toast, toggleLyric, toggleQueue, cycleRepeat]);
+
   // 详情支持嵌套（歌手 → 专辑 → …）：栈空时记下来处滚动位置，最外层返回时恢复
   const openDetail = useCallback((d: DetailTarget) => {
     if (detailStackRef.current.length === 0) savedScrollRef.current = contentRef.current?.scrollTop ?? 0;
@@ -1806,7 +2030,7 @@ export default function App() {
   const lyricSourceName = lyricOverride
     ? lyricOverride.sourceName
     : currentItem
-      ? plugins.find((p) => p.platform === currentItem.platform)?.name ?? currentItem.platform
+      ? sourceLabel(currentItem.platform, plugins)
       : "";
   const lyricOptions = useMemo(
     () => (currentItem && currentItem.platform !== "local" ? capOptions(plugins, "lyric", [lyricFetchPlatform]) : []),
@@ -1814,7 +2038,16 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!currentItem || currentItem.platform === "local" || !lyricFetchPlatform || !lyricFetchItem) {
+    if (!currentItem || !lyricFetchItem) {
+      setLyricLines([]);
+      setLyricTrans([]);
+      setLyricCredits([]);
+      setLyricError(null);
+      setLyricLoading(false);
+      return;
+    }
+    const isLocal = currentItem.platform === "local";
+    if (!isLocal && !lyricFetchPlatform) {
       setLyricLines([]);
       setLyricTrans([]);
       setLyricCredits([]);
@@ -1830,14 +2063,25 @@ export default function App() {
     setLyricCredits([]);
     void (async () => {
       try {
-        const res = unwrap(await window.freetune.plugins.lyric(lyricFetchPlatform, lyricFetchItem));
-        if (cancelled) return;
-        const { lines, trans } = normalizeLyric(res?.rawLrc, res?.translation);
-        setLyricLines(lines);
-        setLyricTrans(trans);
-        setLyricCredits(parseCredits(res?.rawLrc));
+        if (isLocal) {
+          const res = unwrap(await window.freetune.library.localLyric(lyricFetchItem));
+          if (cancelled) return;
+          const raw = res?.rawLrc ?? "";
+          if (raw) {
+            const { lines } = normalizeLyric(raw);
+            setLyricLines(lines);
+            setLyricCredits(parseCredits(raw));
+          }
+        } else {
+          const res = unwrap(await window.freetune.plugins.lyric(lyricFetchPlatform, lyricFetchItem));
+          if (cancelled) return;
+          const { lines, trans } = normalizeLyric(res?.rawLrc, res?.translation);
+          setLyricLines(lines);
+          setLyricTrans(trans);
+          setLyricCredits(parseCredits(res?.rawLrc));
+        }
       } catch (e) {
-        if (!cancelled) setLyricError(errMessage(e));
+        if (!cancelled && !isLocal) setLyricError(errMessage(e));
       } finally {
         if (!cancelled) setLyricLoading(false);
       }
@@ -1867,7 +2111,7 @@ export default function App() {
 
   const currentSourceName = useMemo(() => {
     if (!currentItem) return "";
-    return plugins.find((p) => p.platform === currentItem.platform)?.name ?? currentItem.platform;
+    return sourceLabel(currentItem.platform, plugins);
   }, [plugins, currentItem]);
 
   const currentFavorite = currentItem ? favoriteKeys.has(`${currentItem.platform}:${currentItem.id}`) : false;
@@ -1922,7 +2166,7 @@ export default function App() {
     [itemHasMv, openMv]
   );
   const loginPlugin = loginPlatform ? plugins.find((p) => p.platform === loginPlatform) ?? null : null;
-  const mvSourceName = mvRequest ? plugins.find((p) => p.platform === mvRequest.platform)?.name ?? mvRequest.platform : "";
+  const mvSourceName = mvRequest ? sourceLabel(mvRequest.platform, plugins) : "";
   const mvSourceOptions = useMemo(
     () => (mvRequest?.item ? capOptions(plugins, "mv", [mvRequest.platform]) : []),
     [plugins, mvRequest]
@@ -2119,6 +2363,7 @@ export default function App() {
             <SearchPage
               plugins={plugins}
               initialQuery=""
+              focusTick={searchFocusTick}
               activeItemId={currentItem?.id}
               favoriteKeys={favoriteKeys}
               onPlay={playFromList}
@@ -2126,6 +2371,7 @@ export default function App() {
               onOpenDetail={openDetail}
               onOpenMv={openMvSafe}
               onNeedLogin={openLogin}
+              canMv={itemHasMv}
             />
           ) : view === "library" ? (
             <LibraryPage
@@ -2141,6 +2387,7 @@ export default function App() {
               onOpenMv={(item) => {
                 if (itemHasMv(item)) openMv({ platform: item.platform, item });
               }}
+              canMv={itemHasMv}
               onClearHistory={() => void clearHistory()}
               onCreatePlaylist={createPlaylist}
               onRenamePlaylist={renamePlaylist}
@@ -2176,6 +2423,8 @@ export default function App() {
               onClearHistory={clearHistory}
               onSetCloseAction={handleSetCloseAction}
               onToast={toast}
+              desktopLyrics={lyricPrefs ?? settings?.desktopLyrics ?? null}
+              onDesktopLyrics={handleDesktopLyrics}
             />
           ) : (
             <AppearancePage

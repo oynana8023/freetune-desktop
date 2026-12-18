@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyError } from "@freetune/hub";
@@ -29,6 +29,7 @@ import {
   isLocalTrack,
   pickLocalFolder,
   pickLocalTracks,
+  readLocalLyric,
   removeFromPlaylist,
   removeLocalTrack,
   renamePlaylist,
@@ -86,8 +87,26 @@ let pluginsReady: Promise<PluginSync> | null = null;
 let lastPluginSync: PluginSync | null = null;
 let pendingSkinFile: string | null = null;
 const bootStart = Date.now();
+let windowStateTimer: NodeJS.Timeout | null = null;
+let rendererCrashTimes: number[] = [];
 
 registerMediaSchemes();
+
+process.on("uncaughtException", (err) => {
+  try {
+    log("crash", `uncaughtException: ${err?.stack || err}`);
+  } catch {
+    // 日志不可写时忽略，避免递归崩溃
+  }
+});
+
+process.on("unhandledRejection", (reason) => {
+  try {
+    log("crash", `unhandledRejection: ${reason instanceof Error ? reason.stack : String(reason)}`);
+  } catch {
+    // 日志不可写时忽略
+  }
+});
 
 function sendAppAction(action: string): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:app:action", action);
@@ -159,6 +178,39 @@ function applyTitleBarTheme(skin: ResolvedSkin): void {
   mainWindow.setTitleBarOverlay({ ...titleBarColors(skin), height: TITLEBAR_HEIGHT });
 }
 
+function validSavedWindowBounds(b: Settings["windowBounds"]): { x: number; y: number; width: number; height: number } | null {
+  if (!b) return null;
+  try {
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      const overlapW = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x);
+      const overlapH = Math.min(b.y + b.height, a.y + a.height) - Math.max(b.y, a.y);
+      return overlapW >= 160 && overlapH >= 120;
+    });
+    return visible ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWindowStateNow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isFullScreen()) return;
+  const b = mainWindow.getNormalBounds();
+  patchSettings({
+    windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height },
+    windowMaximized: mainWindow.isMaximized(),
+  });
+}
+
+function scheduleSaveWindowState(): void {
+  if (windowStateTimer) clearTimeout(windowStateTimer);
+  windowStateTimer = setTimeout(() => {
+    windowStateTimer = null;
+    saveWindowStateNow();
+  }, 400);
+}
+
 function createWindow(): void {
   let initialSkin: ResolvedSkin | null = null;
   try {
@@ -167,9 +219,10 @@ function createWindow(): void {
     initialSkin = null;
   }
   const initialColors = initialSkin ? titleBarColors(initialSkin) : { color: "#F6F8F7", symbolColor: "#5C6B67" };
+  const savedSettings = getSettings();
+  const savedBounds = validSavedWindowBounds(savedSettings.windowBounds);
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    ...(savedBounds ?? { width: 1280, height: 800 }),
     minWidth: 1024,
     minHeight: 680,
     backgroundColor: initialColors.color,
@@ -190,12 +243,20 @@ function createWindow(): void {
       sandbox: false,
     },
   });
-  mainWindow.once("ready-to-show", () => {
+  const win = mainWindow;
+  win.once("ready-to-show", () => {
     setBootMs(Date.now() - bootStart);
     log("boot", `主窗口就绪 ${Date.now() - bootStart}ms`);
-    mainWindow?.show();
+    if (win.isDestroyed()) return;
+    if (savedBounds && savedSettings.windowMaximized) win.maximize();
+    win.show();
   });
-  mainWindow.on("close", (e) => {
+  win.on("resize", scheduleSaveWindowState);
+  win.on("move", scheduleSaveWindowState);
+  win.on("maximize", scheduleSaveWindowState);
+  win.on("unmaximize", scheduleSaveWindowState);
+  win.on("close", (e) => {
+    saveWindowStateNow();
     if (isQuitting) return;
     const action = getSettings().closeAction;
     if (action === "quit") return;
@@ -206,14 +267,38 @@ function createWindow(): void {
     }
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("ft:app:close-request");
   });
-  mainWindow.on("closed", () => {
+  win.on("closed", () => {
+    if (windowStateTimer) {
+      clearTimeout(windowStateTimer);
+      windowStateTimer = null;
+    }
     mainWindow = null;
     closeLyricWindow();
   });
+  win.webContents.on("render-process-gone", (_e, details) => {
+    log("crash", `渲染进程退出：${details.reason}（exitCode ${details.exitCode}）`);
+    if (details.reason === "clean-exit" || isQuitting) return;
+    const now = Date.now();
+    rendererCrashTimes = rendererCrashTimes.filter((t) => now - t < 60000);
+    rendererCrashTimes.push(now);
+    if (rendererCrashTimes.length > 3) {
+      log("crash", "渲染进程短时间内多次崩溃，暂停自动恢复");
+      return;
+    }
+    setTimeout(() => {
+      if (isQuitting || win.isDestroyed()) return;
+      log("crash", `尝试自动恢复窗口（第 ${rendererCrashTimes.length} 次）`);
+      win.webContents.reload();
+    }, 600);
+  });
+  win.webContents.on("unresponsive", () => log("crash", "主窗口无响应"));
+  win.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) log("crash", `页面加载失败 [${code}] ${desc} ${String(url).slice(0, 160)}`);
+  });
   if (process.env.ELECTRON_RENDERER_URL) {
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    void mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+    void win.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
 }
 
@@ -382,6 +467,7 @@ function registerIpc(): void {
     if (!isLocalTrack(item)) throw new Error("本地曲目不在音乐库中");
     return { url: localMediaUrl(item.id) };
   });
+  safeHandle("ft:library:local-lyric", (item: MusicItem) => readLocalLyric(item));
   safeHandle("ft:cache:stats", () => getCacheStats());
   safeHandle("ft:cache:clear", () => clearCache());
   safeHandle("ft:skin:list", () => listSkins());

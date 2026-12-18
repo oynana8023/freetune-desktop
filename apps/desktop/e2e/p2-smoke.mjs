@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 
-import { appRoot, repo, shots } from "./_paths.mjs";
+import { appRoot, repo, shots, userData } from "./_paths.mjs";
 
 const require = createRequire(path.join(repo, "package.json"));
 const { _electron: electron } = require("playwright-core");
@@ -435,7 +435,7 @@ try {
   await win.waitForTimeout(400);
   log("H qq logout | account:", clean(await win.locator('.pc-card:has-text("QQ音乐") .pc-account-name').innerText()));
 
-  const credFile = path.join(appRoot, ".userdata/credentials.json");
+  const credFile = path.join(userData, "credentials.json");
   log("H credentials.json after logout:", fs.existsSync(credFile) ? fs.readFileSync(credFile, "utf8").slice(0, 120) : "(not exists)");
 
   log("pageerrors:", pageErrors.length);

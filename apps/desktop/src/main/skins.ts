@@ -31,7 +31,7 @@ const DEFAULT_TOKENS: TokenInput = {
   border: "rgba(24,36,32,0.08)",
   text: "#1E2A27",
   textSecondary: "#5C6B67",
-  textMuted: "#8D9A96",
+  textMuted: "#667570",
   danger: "#C0504A",
 };
 

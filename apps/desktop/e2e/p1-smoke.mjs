@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 
-import { appRoot, repo, shots } from "./_paths.mjs";
+import { appRoot, repo, shots, userData } from "./_paths.mjs";
 
 const require = createRequire(path.join(repo, "package.json"));
 const { _electron: electron } = require("playwright-core");
@@ -123,7 +123,7 @@ try {
   log("history rows:", await win.locator(".song-row").count(), "| first:", (await win.locator(".song-row").first().innerText().catch(() => "")).replace(/\n+/g, " ").slice(0, 50));
   await win.screenshot({ path: path.join(shots, "15-library-history.png") });
 
-  const libFile = path.join(appRoot, ".userdata/library.json");
+  const libFile = path.join(userData, "library.json");
   const lib = JSON.parse(fs.readFileSync(libFile, "utf8"));
   log("library.json -> favorites:", lib.favorites.length, "| history:", lib.history.length, "| fav title:", lib.favorites[0]?.title);
 

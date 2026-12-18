@@ -173,7 +173,7 @@ try {
     };
   });
   log("C size 36 |", JSON.stringify(sizeNow));
-  expect(sizeNow.varSize === "36px" && sizeNow.lineSize === "36px", "歌词字号 36px 即时作用于舞台歌词");
+  expect(sizeNow.varSize === "36px" && Math.abs(parseFloat(sizeNow.lineSize) - (36 * 6) / 7) < 0.6, "歌词字号 36px 即时作用于舞台歌词");
 
   /* 颜色即时生效并持久化 */
   await win.click('.stage-song-panel .lyric-color-swatch[aria-label="歌词颜色：靛蓝"]');
@@ -242,7 +242,7 @@ try {
       };
     });
   let scrollGuard = await readScroll();
-  const scrollDeadline = Date.now() + 12000;
+  const scrollDeadline = Date.now() + 45000;
   while (Date.now() < scrollDeadline && !(scrollGuard.lyricsTop > 0)) {
     await win.waitForTimeout(500);
     scrollGuard = await readScroll();

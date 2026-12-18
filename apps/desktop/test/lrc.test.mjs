@@ -37,3 +37,24 @@ test("normalizeLyric：常规歌词 + 译文分别解析", () => {
   assert.equal(r.trans.length, 2);
   assert.equal(r.trans[0].text, "你好");
 });
+
+test("normalizeLyric：带时间戳的演职员行不混入歌词正文", () => {
+  const raw = [
+    "[00:00.00]作词 : 方文山",
+    "[00:00.50]作曲：周杰伦",
+    "[00:01.00]编曲: 钟兴民",
+    "[00:05.00]故事的小黄花",
+    "[00:09.00]从出生那年就飘着",
+    "[00:13.00]为你翘课的那一天：我说",
+  ].join("\n");
+  const r = normalizeLyric(raw);
+  assert.deepEqual(
+    r.lines.map((l) => l.text),
+    ["故事的小黄花", "从出生那年就飘着", "为你翘课的那一天：我说"]
+  );
+});
+
+test("normalizeLyric：纯音乐判断在过滤演职员之前", () => {
+  const r = normalizeLyric("[00:00.00]作词：某人\n[00:01.00]纯音乐，请欣赏");
+  assert.deepEqual(r.lines, [{ time: 0, text: "纯音乐，请欣赏" }]);
+});

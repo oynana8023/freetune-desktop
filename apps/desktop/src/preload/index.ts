@@ -78,6 +78,7 @@ const api = {
     pickLocalFolder: () => ipcRenderer.invoke("ft:library:pick-local-folder"),
     removeLocal: (item: unknown) => ipcRenderer.invoke("ft:library:remove-local", item),
     localUrl: (item: unknown) => ipcRenderer.invoke("ft:library:local-url", item),
+    localLyric: (item: unknown) => ipcRenderer.invoke("ft:library:local-lyric", item),
     updateLocalMeta: (item: unknown, patch: unknown) =>
       ipcRenderer.invoke("ft:library:update-local-meta", item, patch),
     exportPlaylist: (id: string, format: string) =>

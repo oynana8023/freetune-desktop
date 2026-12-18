@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { SourceOption } from "../capSource";
 import { LyricColorPicker, LYRIC_COLOR_PRESETS } from "./LyricColorPicker";
+import { useFocusTrap } from "../useFocusTrap";
 
 export type QualityTier = "standard" | "high" | "super";
 
@@ -86,6 +87,8 @@ export function SongSettings({
 }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(panelRef, open);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -141,7 +144,7 @@ export function SongSettings({
         {variant === "stage" && "歌曲设置"}
       </button>
       {open && (
-        <div className="stage-song-panel" role="dialog" aria-label="歌曲设置">
+        <div className="stage-song-panel" role="dialog" aria-label="歌曲设置" ref={panelRef} tabIndex={-1}>
           {showSongSource && (
             <div className="stage-song-block stage-song-source">
               <div className="stage-song-row">
@@ -175,9 +178,7 @@ export function SongSettings({
                         aria-checked={activeQuality === q}
                         aria-label={`音质：${QUALITY_LABEL[q]}`}
                         className={`stage-song-seg-btn${activeQuality === q ? " is-active" : ""}`}
-                        onClick={() => {
-                          if (q !== activeQuality) onPickQuality(q);
-                        }}
+                        onClick={() => onPickQuality(q)}
                       >
                         {QUALITY_LABEL[q]}
                       </button>
@@ -217,13 +218,13 @@ export function SongSettings({
           {showPhotoSource && (
             <div className="stage-song-block stage-song-source">
               <div className="stage-song-row">
-                <span className="stage-song-label">写真源</span>
+                <span className="stage-song-label">歌手写真源</span>
                 <span className="stage-song-val">
                   {photoOverrideActive && photoSourceName ? `来自 ${photoSourceName} 源` : photoSourceName || "跟随歌曲源"}
                 </span>
               </div>
               {photoOptions.length > 0 && (
-                <div className="stage-song-chips" role="group" aria-label="换写真源">
+                <div className="stage-song-chips" role="group" aria-label="换歌手写真源">
                   {photoOptions.map((o) => (
                     <button
                       key={o.platform}

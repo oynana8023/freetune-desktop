@@ -105,6 +105,7 @@ declare global {
         pickLocalFolder(): Promise<RpcResult<LibraryData | null>>;
         removeLocal(item: MusicItem): Promise<RpcResult<LibraryData>>;
         localUrl(item: MusicItem): Promise<RpcResult<{ url: string }>>;
+        localLyric(item: MusicItem): Promise<RpcResult<{ rawLrc: string }>>;
         updateLocalMeta(item: MusicItem, patch: { duration?: number }): Promise<RpcResult<LibraryData>>;
         exportPlaylist(
           id: string,

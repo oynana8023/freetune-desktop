@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Download, FileJson, FolderPlus, FolderSearch, Play, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Download, FileJson, FolderPlus, FolderSearch, Play, Search, Trash2, Upload } from "lucide-react";
 import type { MusicItem, Playlist } from "../../../shared/types";
+import { normText } from "../normalize";
 import { SongRow } from "../components/SongRow";
 import { ReportPanel } from "../components/ReportPanel";
 
@@ -15,6 +16,8 @@ interface Props {
   onPlayList: (list: MusicItem[]) => void;
   onToggleFavorite: (item: MusicItem) => void;
   onOpenMv?: (item: MusicItem) => void;
+  /** 该曲是否有可用 MV（本地曲目或无 MV 能力的音源不显示入口） */
+  canMv?: (item: MusicItem) => boolean;
   onClearHistory: () => void;
   onCreatePlaylist: (name: string) => Promise<boolean>;
   onRenamePlaylist: (id: string, name: string) => Promise<boolean>;
@@ -28,10 +31,36 @@ interface Props {
 }
 
 type Tab = "fav" | "history" | "local" | "playlists" | "report";
+type SortKey = "default" | "title" | "artist" | "duration";
 
 const TAB_KEY = "ft.libraryTab";
 const SEL_KEY = "ft.libraryPlaylist";
+const SORT_KEY = "ft.librarySort";
 const TABS: Tab[] = ["fav", "history", "local", "playlists", "report"];
+const SORTS: SortKey[] = ["default", "title", "artist", "duration"];
+
+function readSort(): SortKey {
+  try {
+    const raw = localStorage.getItem(SORT_KEY);
+    return raw && (SORTS as string[]).includes(raw) ? (raw as SortKey) : "default";
+  } catch {
+    return "default";
+  }
+}
+
+function filterAndSortSongs(items: MusicItem[], query: string, sort: SortKey): MusicItem[] {
+  const q = normText(query.trim());
+  const filtered = q
+    ? items.filter((it) => normText(`${it.title} ${it.artist} ${it.album ?? ""}`).includes(q))
+    : items;
+  if (sort === "default") return filtered;
+  const collator = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
+  const copy = [...filtered];
+  if (sort === "title") copy.sort((a, b) => collator(a.title ?? "", b.title ?? ""));
+  else if (sort === "artist") copy.sort((a, b) => collator(a.artist ?? "", b.artist ?? "") || collator(a.title ?? "", b.title ?? ""));
+  else copy.sort((a, b) => (Number(a.duration) || 0) - (Number(b.duration) || 0));
+  return copy;
+}
 
 export function LibraryPage({
   favorites,
@@ -44,6 +73,7 @@ export function LibraryPage({
   onPlayList,
   onToggleFavorite,
   onOpenMv,
+  canMv,
   onClearHistory,
   onCreatePlaylist,
   onRenamePlaylist,
@@ -95,6 +125,16 @@ export function LibraryPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const clearHistoryTimer = useRef<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSortState] = useState<SortKey>(readSort);
+  const setSort = (next: SortKey) => {
+    setSortState(next);
+    try {
+      localStorage.setItem(SORT_KEY, next);
+    } catch {
+      // 存储不可用时仅本次会话生效
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -116,6 +156,10 @@ export function LibraryPage({
 
   const selected = selectedId ? playlists.find((p) => p.id === selectedId) ?? null : null;
   const list = tab === "fav" ? favorites : tab === "history" ? history : localTracks;
+  const visibleList = filterAndSortSongs(list, query, sort);
+  const visiblePlaylistItems = selected ? filterAndSortSongs(selected.items, query, sort) : [];
+  const keyword = query.trim();
+  const showTools = tab === "fav" || tab === "history" || tab === "local" || (tab === "playlists" && Boolean(selected));
 
   const submitCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -141,19 +185,22 @@ export function LibraryPage({
 
   const renderSongList = (items: MusicItem[], extrasFor?: (item: MusicItem) => { label: string; danger?: boolean; onClick: () => void }[]) => (
     <div className="song-list">
-      {items.map((item, i) => (
-        <SongRow
-          key={`${item.platform}-${item.id}-${i}`}
-          item={item}
-          index={i}
-          active={item.id === activeItemId}
-          favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
-          onPlay={() => onPlay(item, items)}
-          onToggleFavorite={() => onToggleFavorite(item)}
-          onOpenMv={onOpenMv ? () => onOpenMv(item) : undefined}
-          menuExtras={extrasFor ? extrasFor(item) : undefined}
-        />
-      ))}
+      {items.map((item, i) => {
+        const mvAvailable = Boolean(onOpenMv && item.platform !== "local" && (!canMv || canMv(item)));
+        return (
+          <SongRow
+            key={`${item.platform}-${item.id}-${i}`}
+            item={item}
+            index={i}
+            active={item.id === activeItemId}
+            favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
+            onPlay={() => onPlay(item, items)}
+            onToggleFavorite={() => onToggleFavorite(item)}
+            onOpenMv={mvAvailable ? () => onOpenMv?.(item) : undefined}
+            menuExtras={extrasFor ? extrasFor(item) : undefined}
+          />
+        );
+      })}
     </div>
   );
 
@@ -234,6 +281,31 @@ export function LibraryPage({
         )}
       </header>
 
+      {showTools && (
+        <div className="lib-tools">
+          <div className="lib-search">
+            <Search size={15} strokeWidth={1.5} aria-hidden />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="在当前列表搜索歌名、歌手"
+              aria-label="搜索音乐库"
+            />
+            {query && (
+              <button type="button" className="btn-quiet lib-search-clear" onClick={() => setQuery("")}>
+                清空
+              </button>
+            )}
+          </div>
+          <select className="lib-sort" value={sort} aria-label="排序方式" onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="default">默认顺序</option>
+            <option value="title">按歌名</option>
+            <option value="artist">按歌手</option>
+            <option value="duration">按时长</option>
+          </select>
+        </div>
+      )}
+
       {tab === "report" ? (
         <ReportPanel />
       ) : tab === "playlists" ? (
@@ -284,8 +356,12 @@ export function LibraryPage({
               <div className="search-state">
                 <p>歌单还是空的。在任意歌曲上点右键或「…」，选「添加到歌单」就能放进来。</p>
               </div>
+            ) : visiblePlaylistItems.length === 0 ? (
+              <div className="search-state" role="status">
+                <p>没有匹配「{keyword}」的曲目，换个关键词试试。</p>
+              </div>
             ) : (
-              renderSongList(selected.items, (item) => [
+              renderSongList(visiblePlaylistItems, (item) => [
                 { label: "从歌单移除", danger: true, onClick: () => onRemoveFromPlaylist(selected.id, item) },
               ])
             )}
@@ -413,12 +489,16 @@ export function LibraryPage({
                 : "最近还没有听歌记录"}
           </p>
         </div>
+      ) : visibleList.length === 0 ? (
+        <div className="search-state" role="status">
+          <p>没有匹配「{keyword}」的曲目，换个关键词试试。</p>
+        </div>
       ) : tab === "local" ? (
-        renderSongList(localTracks, (item) => [
+        renderSongList(visibleList, (item) => [
           { label: "从本地音乐移除", danger: true, onClick: () => onRemoveLocal(item) },
         ])
       ) : (
-        renderSongList(list)
+        renderSongList(visibleList)
       )}
     </div>
   );

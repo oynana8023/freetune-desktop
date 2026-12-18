@@ -54,6 +54,9 @@ function normalizePrefs(raw: Partial<DesktopLyricsPrefs> | undefined): DesktopLy
     fontSize: clamp(Number.isFinite(r.fontSize) ? Number(r.fontSize) : 28, FONT_MIN, FONT_MAX),
     opacity: clamp(Number.isFinite(r.opacity) ? Number(r.opacity) : 0.85, OPACITY_MIN, OPACITY_MAX),
     bounds: validBounds(r.bounds) ? r.bounds! : null,
+    align: r.align === "left" ? "left" : "center",
+    showTranslation: r.showTranslation !== false,
+    fontWeight: r.fontWeight === "normal" ? "normal" : "bold",
   };
 }
 

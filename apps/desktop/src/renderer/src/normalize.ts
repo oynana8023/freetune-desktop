@@ -84,16 +84,46 @@ export function normText(s: unknown): string {
     .replace(/[\s\-_·.,，。!！?？'"“”‘’()（）[\]【】]/g, "");
 }
 
+const PLATFORM_FALLBACK_LABELS: Record<string, string> = {
+  local: "本地音乐",
+  "kg-lite": "酷狗概念版",
+  "kg-source": "酷狗音乐",
+  "ne-source": "网易云音乐",
+  "qq-source": "QQ 音乐",
+  "demo-full": "示例音源",
+};
+
+/** 音源展示名：本地曲目固定「本地音乐」，在线音源取插件名称，插件缺失时用内置兜底名，避免直接露出平台 ID */
+export function sourceLabel(platform: string | null | undefined, plugins: PluginMeta[] = []): string {
+  const id = String(platform ?? "").trim();
+  if (!id) return "未知音源";
+  if (id === "local") return "本地音乐";
+  const name = plugins.find((p) => p.platform === id)?.name?.trim();
+  return name || PLATFORM_FALLBACK_LABELS[id] || "未知音源";
+}
+
+/** 列表条目是否免费可播：付费/会员标记 payType === 1 视为不可免费播放 */
+export function isFreeListItem(item: { payType?: number } | null | undefined): boolean {
+  return Boolean(item) && item?.payType !== 1;
+}
+
+function preferredRank(platform: string): number {
+  const i = PREFERRED_PLATFORMS.indexOf(platform);
+  if (i >= 0) return i;
+  if (platform.startsWith("demo")) return 100;
+  return 99;
+}
+
 export function sortByPreferred<T extends { platform: string }>(list: T[]): T[] {
-  return [...list].sort((a, b) => {
-    const ia = PREFERRED_PLATFORMS.indexOf(a.platform);
-    const ib = PREFERRED_PLATFORMS.indexOf(b.platform);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
+  return [...list].sort((a, b) => preferredRank(a.platform) - preferredRank(b.platform));
 }
 
 export function pickPreferred<T extends { platform: string }>(list: T[]): T | undefined {
-  return PREFERRED_PLATFORMS.map((p) => list.find((x) => x.platform === p)).find(Boolean) ?? list[0];
+  return (
+    PREFERRED_PLATFORMS.map((p) => list.find((x) => x.platform === p)).find(Boolean) ??
+    list.find((x) => !x.platform.startsWith("demo")) ??
+    list[0]
+  );
 }
 
 export interface DetailTarget {

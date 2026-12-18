@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
 import { fmtTime } from "../format";
 import { sortByPreferred } from "../normalize";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   plugins: PluginMeta[];
@@ -24,6 +25,8 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(rootRef, true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,7 +82,7 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label="从链接导入">
+      <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label="从链接导入" ref={rootRef}>
         <header className="modal-head">
           <h2>从链接导入</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭导入">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Minimize2, Power } from "lucide-react";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   onCancel: () => void;
@@ -11,9 +12,9 @@ export function CloseDialog({ onCancel, onConfirm }: Props) {
   const [remember, setRemember] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
+  useFocusTrap(rootRef, true);
+
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    rootRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -21,10 +22,7 @@ export function CloseDialog({ onCancel, onConfirm }: Props) {
       onCancel();
     };
     document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      prev?.focus?.({ preventScroll: true });
-    };
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [onCancel]);
 
   return (

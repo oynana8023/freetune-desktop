@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { RefreshCw, X } from "lucide-react";
 import type { PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
+import { useFocusTrap } from "../useFocusTrap";
 
 type Mode = "qr" | "wx" | "cookie";
 
@@ -23,13 +24,13 @@ const COOKIE_HINTS: Record<string, string> = {
   "qq-source": "粘贴 y.qq.com 登录后的整段 Cookie（至少包含 uin、qm_keystream）。",
 };
 
-/** L4 登录：扫码 / 微信扫码 / Cookie 粘贴；凭据由主进程保存并经插件发往官方接口 */
+/** L4 登录：扫码 / 微信扫码 / 网页登录凭证粘贴；凭据由主进程保存并经插件发往官方接口 */
 export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
   const methods = useMemo(() => {
     const list: { id: Mode; label: string }[] = [];
     if (plugin.supportsQr) list.push({ id: "qr", label: "扫码登录" });
     if (plugin.supportsWx) list.push({ id: "wx", label: "微信扫码" });
-    list.push({ id: "cookie", label: "Cookie" });
+    list.push({ id: "cookie", label: "登录凭证（Cookie）" });
     return list;
   }, [plugin.supportsQr, plugin.supportsWx]);
 
@@ -53,6 +54,8 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
   const [cookie, setCookie] = useState("");
   const [saving, setSaving] = useState(false);
   const [cookieError, setCookieError] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(rootRef, true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -265,7 +268,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal modal-login" role="dialog" aria-modal="true" aria-label={`登录 ${plugin.name}`}>
+      <div className="modal modal-login" role="dialog" aria-modal="true" aria-label={`登录 ${plugin.name}`} ref={rootRef}>
         <header className="modal-head">
           <h2>登录 {plugin.name}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭登录">
@@ -353,14 +356,14 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         {mode === "cookie" && (
           <form className="login-panel login-cookie" onSubmit={(e) => void saveCookie(e)}>
             <label className="login-label" htmlFor="login-cookie-input">
-              Cookie
+              登录凭证（Cookie）
             </label>
             <textarea
               id="login-cookie-input"
               className="login-textarea"
               value={cookie}
               onChange={(e) => setCookie(e.target.value)}
-              placeholder="粘贴登录后的 Cookie…"
+              placeholder="粘贴登录后的网页 Cookie…"
               rows={4}
               spellCheck={false}
               autoComplete="off"

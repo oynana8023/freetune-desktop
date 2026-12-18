@@ -13,6 +13,7 @@ import type {
   AppInfo,
   City,
   CloseAction,
+  DesktopLyricsPrefs,
   DiagResult,
   ResolvedSkin,
   Settings,
@@ -37,6 +38,8 @@ interface Props {
   onClearHistory: () => Promise<void>;
   onSetCloseAction: (action: CloseAction) => void | Promise<void>;
   onToast: (text: string) => void;
+  desktopLyrics: DesktopLyricsPrefs | null;
+  onDesktopLyrics: (patch: Partial<DesktopLyricsPrefs>) => void | Promise<void>;
 }
 
 function fmtBytes(n: number): string {
@@ -45,10 +48,27 @@ function fmtBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+const SHORTCUTS: [string, string][] = [
+  ["Space", "播放 / 暂停"],
+  ["← / →", "快退 / 快进 5 秒"],
+  ["Ctrl + ← / →", "上一首 / 下一首"],
+  ["↑ / ↓", "音量 ±5%"],
+  ["M", "静音 / 取消静音"],
+  ["L", "桌面歌词"],
+  ["Q", "播放队列"],
+  ["S", "随机播放"],
+  ["R", "切换循环模式"],
+  ["Ctrl + F", "聚焦搜索框"],
+  ["Ctrl + Alt + Space", "全局播放 / 暂停"],
+  ["Ctrl + Alt + M", "全局下一首"],
+];
+
 const SECTIONS = [
   { id: "general", label: "通用" },
+  { id: "shortcuts", label: "快捷键" },
   { id: "weather", label: "天气与位置" },
   { id: "appearance", label: "外观" },
+  { id: "lyricswin", label: "桌面歌词" },
   { id: "data", label: "数据与播放" },
   { id: "update", label: "更新" },
   { id: "diag", label: "诊断包" },
@@ -86,6 +106,8 @@ export function SettingsPage({
   onClearHistory,
   onSetCloseAction,
   onToast,
+  desktopLyrics,
+  onDesktopLyrics,
 }: Props) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [totals, setTotals] = useState<StatsRecordResult | null>(null);
@@ -341,6 +363,18 @@ export function SettingsPage({
         </div>
       </section>
 
+      <section className="settings-sec" id="settings-sec-shortcuts" aria-label="快捷键">
+        <h2 className="settings-sec-title">快捷键</h2>
+        <div className="settings-card settings-keys">
+          {SHORTCUTS.map(([keys, label]) => (
+            <div className="settings-key-row" key={keys}>
+              <span className="settings-key-label">{label}</span>
+              <kbd className="settings-kbd">{keys}</kbd>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="settings-sec" id="settings-sec-weather" aria-label="天气与位置">
         <h2 className="settings-sec-title">天气与位置</h2>
         <div className="settings-card">
@@ -415,6 +449,90 @@ export function SettingsPage({
                 <Palette size={14} strokeWidth={1.5} aria-hidden />
                 去外观页
               </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-sec" id="settings-sec-lyricswin" aria-label="桌面歌词">
+        <h2 className="settings-sec-title">桌面歌词</h2>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">对齐方式</span>
+            </div>
+            <div className="settings-row-act">
+              <div className="settings-seg" role="radiogroup" aria-label="桌面歌词对齐方式">
+                {(
+                  [
+                    ["center", "居中"],
+                    ["left", "左对齐"],
+                  ] as [DesktopLyricsPrefs["align"], string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={(desktopLyrics?.align ?? "center") === value}
+                    className={`settings-seg-btn${(desktopLyrics?.align ?? "center") === value ? " is-active" : ""}`}
+                    onClick={() => void onDesktopLyrics({ align: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">字体粗细</span>
+            </div>
+            <div className="settings-row-act">
+              <div className="settings-seg" role="radiogroup" aria-label="桌面歌词字体粗细">
+                {(
+                  [
+                    ["bold", "加粗"],
+                    ["normal", "常规"],
+                  ] as [DesktopLyricsPrefs["fontWeight"], string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={(desktopLyrics?.fontWeight ?? "bold") === value}
+                    className={`settings-seg-btn${(desktopLyrics?.fontWeight ?? "bold") === value ? " is-active" : ""}`}
+                    onClick={() => void onDesktopLyrics({ fontWeight: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <span className="settings-row-label">译文</span>
+            </div>
+            <div className="settings-row-act">
+              <div className="settings-seg" role="radiogroup" aria-label="桌面歌词译文">
+                {(
+                  [
+                    [true, "显示"],
+                    [false, "隐藏"],
+                  ] as [boolean, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={(desktopLyrics?.showTranslation ?? true) === value}
+                    className={`settings-seg-btn${(desktopLyrics?.showTranslation ?? true) === value ? " is-active" : ""}`}
+                    onClick={() => void onDesktopLyrics({ showTranslation: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
