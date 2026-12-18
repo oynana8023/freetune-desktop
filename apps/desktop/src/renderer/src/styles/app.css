@@ -123,7 +123,7 @@ select {
 /* ---------- 骨架布局 ---------- */
 
 /* 自绘标题条：原生标题栏已隐藏，系统窗口按钮以 overlay 形式盖在右上角，
-   overlay 底色由主进程随皮肤同步；此条只负责拖拽与静默品牌名。 */
+   overlay 底色由主进程随皮肤同步；此条负责拖拽、品牌标识与标语。 */
 .titlebar {
   position: fixed;
   top: 0;
@@ -132,15 +132,49 @@ select {
   z-index: 80;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   height: var(--titlebar-h);
   padding: 0 150px 0 22px;
   background: var(--bg);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-family: var(--font-ui, var(--font));
   font-size: var(--fs-xs);
   letter-spacing: 0.2px;
   user-select: none;
   -webkit-app-region: drag;
+}
+
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.titlebar-logo {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.titlebar-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.titlebar-slogan {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.4px;
 }
 
 .app {
@@ -162,13 +196,6 @@ select {
   flex-direction: column;
   padding: 20px 12px 12px;
   border-right: 1px solid var(--border);
-}
-
-.brand {
-  padding: 0 10px 20px;
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: 0.2px;
 }
 
 .side-nav {
@@ -2360,16 +2387,6 @@ select {
     width: 64px;
     padding: 20px 8px 12px;
     align-items: center;
-  }
-
-  .brand {
-    padding: 0 0 20px;
-    font-size: 0;
-  }
-
-  .brand::before {
-    content: "F";
-    font-size: var(--fs-lg);
   }
 
   .side-nav {

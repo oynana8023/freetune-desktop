@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { Lock, LockOpen, X } from "lucide-react";
+import { Droplet, Lock, LockOpen, Minus, Plus, X } from "lucide-react";
 import type { DesktopLyricsPrefs, DesktopLyricsState } from "../../../shared/types";
 
 const DEFAULT_PREFS: DesktopLyricsPrefs = { open: true, locked: false, fontSize: 28, opacity: 0.85, bounds: null };
@@ -97,7 +97,7 @@ export function DeskLyrics() {
 
   const onMouseMove = (e: MouseEvent<HTMLDivElement>) => {
     if (!locked) return;
-    const near = e.clientX >= window.innerWidth - 56 && e.clientY <= 48;
+    const near = e.clientX >= window.innerWidth - 96 && e.clientY <= 56;
     if (near !== nearUnlock) {
       setNearUnlock(near);
       sendClickThrough(!near);
@@ -116,6 +116,7 @@ export function DeskLyrics() {
     void window.freetune.lyricWin.menu();
   };
 
+  const opacityPct = Math.round(prefs.opacity * 100);
   const hasSong = Boolean(state?.title);
   let body;
   if (!hasSong) {
@@ -148,7 +149,13 @@ export function DeskLyrics() {
       className={`dlw${locked ? " is-locked" : ""}${nearUnlock ? " is-armed" : ""}`}
       role="region"
       aria-label="桌面歌词"
-      style={{ "--dlw-font": `${prefs.fontSize}px`, "--dlw-alpha": prefs.opacity } as CSSProperties}
+      style={
+        {
+          "--dlw-font": `${prefs.fontSize}px`,
+          "--dlw-alpha": prefs.opacity,
+          "--dlw-fill": `${opacityPct}%`,
+        } as CSSProperties
+      }
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
@@ -161,12 +168,13 @@ export function DeskLyrics() {
             className="dlw-lock-hint"
             onClick={() => setPrefsPatch({ locked: false })}
             aria-label="解锁桌面歌词"
-            title="解锁"
+            title="解锁后拖动或调节"
           >
-            <LockOpen size={14} strokeWidth={1.5} />
+            <LockOpen size={13} strokeWidth={1.6} aria-hidden />
+            <span>解锁</span>
           </button>
         ) : (
-          <div className="dlw-ctrl">
+          <div className="dlw-ctrl" role="toolbar" aria-label="桌面歌词设置">
             <button
               type="button"
               className="dlw-btn"
@@ -174,45 +182,60 @@ export function DeskLyrics() {
               aria-label="锁定（鼠标穿透）"
               title="锁定后鼠标穿透"
             >
-              <Lock size={13} strokeWidth={1.5} />
+              <Lock size={14} strokeWidth={1.6} aria-hidden />
             </button>
+            <span className="dlw-sep" aria-hidden />
             <button
               type="button"
               className="dlw-btn"
               disabled={prefs.fontSize <= FONT_MIN}
               onClick={() => setPrefsPatch({ fontSize: Math.max(FONT_MIN, prefs.fontSize - FONT_STEP) })}
               aria-label="缩小歌词字号"
+              title="缩小字号"
             >
-              A-
+              <Minus size={14} strokeWidth={1.6} aria-hidden />
             </button>
+            <span className="dlw-val num" aria-label={`当前字号 ${prefs.fontSize} 像素`}>
+              {prefs.fontSize}
+              <span className="dlw-unit">px</span>
+            </span>
             <button
               type="button"
               className="dlw-btn"
               disabled={prefs.fontSize >= FONT_MAX}
               onClick={() => setPrefsPatch({ fontSize: Math.min(FONT_MAX, prefs.fontSize + FONT_STEP) })}
               aria-label="放大歌词字号"
+              title="放大字号"
             >
-              A+
+              <Plus size={14} strokeWidth={1.6} aria-hidden />
             </button>
-            <input
-              type="range"
-              className="dlw-range"
-              min={OPACITY_MIN}
-              max={OPACITY_MAX}
-              step={0.05}
-              value={prefs.opacity}
-              onChange={(e) => setPrefsPatch({ opacity: Number(e.target.value) })}
-              aria-label="歌词背景透明度"
-              title="透明度"
-            />
+            <span className="dlw-sep" aria-hidden />
+            <span className="dlw-op">
+              <Droplet size={13} strokeWidth={1.6} aria-hidden />
+              <input
+                type="range"
+                className="dlw-range"
+                min={OPACITY_MIN}
+                max={OPACITY_MAX}
+                step={0.05}
+                value={prefs.opacity}
+                onChange={(e) => setPrefsPatch({ opacity: Number(e.target.value) })}
+                aria-label="歌词背景透明度"
+                title="背景透明度"
+              />
+              <span className="dlw-val dlw-pct num" aria-label={`背景透明度 ${opacityPct}%`}>
+                {opacityPct}%
+              </span>
+            </span>
+            <span className="dlw-sep" aria-hidden />
             <button
               type="button"
-              className="dlw-btn"
+              className="dlw-btn is-close"
               onClick={() => void window.freetune.lyricWin.close()}
               aria-label="关闭桌面歌词"
               title="关闭桌面歌词"
             >
-              <X size={14} strokeWidth={1.5} />
+              <X size={14} strokeWidth={1.6} aria-hidden />
             </button>
           </div>
         )}

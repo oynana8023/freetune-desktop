@@ -55,6 +55,8 @@ try {
   /* ---- B. 搜索并播放，打开舞台三栏 ---- */
   await win.click('.side-item:has-text("搜索")');
   await win.waitForSelector(".search-bar input", { timeout: 8000 });
+  await win.selectOption(".search-source", "ne-source");
+  await win.waitForTimeout(400);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });

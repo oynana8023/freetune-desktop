@@ -35,9 +35,6 @@ export function Sidebar({ view, pluginCount, pluginsLoaded, onNavigate }: Props)
 
   return (
     <aside className="sidebar" aria-label="主导航">
-      <div className="brand" aria-label="FreeTune">
-        FreeTune
-      </div>
       <nav className="side-nav" aria-label="浏览">
         <p className="side-group-label">浏览</p>
         {NAV_BROWSE.map(item)}

@@ -231,6 +231,8 @@ try {
   // ---- 5. 播放一首歌（用于桌面歌词） ----
   await win.click('.sidebar .side-item:has-text("搜索")');
   await win.waitForSelector(".search-bar input", { timeout: 5000 });
+  await win.selectOption(".search-source", "ne-source");
+  await win.waitForTimeout(400);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForSelector(".search-bar", { timeout: 10000 });

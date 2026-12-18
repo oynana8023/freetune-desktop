@@ -56,6 +56,7 @@ import { AppearancePage } from "./pages/AppearancePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { FreeListenPage } from "./pages/FreeListenPage";
 import { LocationDialog } from "./weather/LocationDialog";
+import logoUrl from "./assets/logo.png";
 
 const QUALITY_KEY = "ft.quality";
 const VOLUME_KEY = "ft.volume";
@@ -2052,8 +2053,12 @@ export default function App() {
 
   return (
     <SongMenuProvider api={menuApi}>
-    <div className="titlebar" aria-hidden="true">
-      <span className="titlebar-name">FreeTune</span>
+    <div className="titlebar">
+      <span className="titlebar-brand">
+        <img className="titlebar-logo" src={logoUrl} alt="" width={20} height={20} draggable={false} />
+        <span className="titlebar-name">FreeTune</span>
+      </span>
+      <span className="titlebar-slogan">你喜欢听歌或者是你喜欢音乐，我喜欢你～</span>
     </div>
     <div
       className="app"

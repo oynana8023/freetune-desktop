@@ -20,6 +20,8 @@ try {
   // 搜索并播放一首免费曲
   await win.click('.side-item:has-text("搜索")');
   await win.waitForSelector(".search-bar input", { timeout: 10000 });
+  await win.selectOption(".search-source", "ne-source");
+  await win.waitForTimeout(400);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForSelector(".search-bar", { timeout: 10000 });
