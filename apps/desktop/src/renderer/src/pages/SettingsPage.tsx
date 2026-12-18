@@ -21,6 +21,7 @@ import type {
   WeatherNow,
 } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
+import { cityLabel, citySubLabel } from "../../../shared/city";
 import { fmtMinutes } from "../format";
 import logoUrl from "../assets/logo.png";
 
@@ -277,7 +278,7 @@ export function SettingsPage({
   };
 
   const city = settings?.city ?? weather?.city ?? null;
-  const cityLine = city ? `${city.name}${city.admin1 && city.admin1 !== city.name ? ` · ${city.admin1}` : ""}` : "重庆";
+  const cityLine = city ? cityLabel(city) : "重庆市";
   const busyUpdate = checking || updater?.state === "checking" || updater?.state === "downloading";
   const showRelease = Boolean(updater?.releaseUrl && (updater.state === "dev" || updater.state === "portable" || updater.state === "error"));
 
@@ -381,7 +382,7 @@ export function SettingsPage({
                         }}
                       >
                         <span>{c.name}</span>
-                        <span className="city-sub">{c.admin1 ?? ""}</span>
+                        <span className="city-sub">{citySubLabel(c)}</span>
                       </button>
                     </li>
                   ))}

@@ -19,6 +19,7 @@ import type {
   WeatherNow,
 } from "../../shared/types";
 import { DEFAULT_CITY } from "../../shared/defaults";
+import { cityLabel, isChineseCity, normalizeCity } from "../../shared/city";
 import { ApiError, errMessage, unwrap } from "./api";
 import { normalizeLyric, alignTranslations, parseCredits, type LyricCredit, type LyricLine } from "./lrc";
 import { cacheAudioUrl, coverSrc } from "./media";
@@ -202,7 +203,7 @@ export default function App() {
       setWeather(unwrap(await window.freetune.weather.forecast(city)));
     } catch {
       // 网络失败保留同城市旧数据（主进程已优先回退本地缓存）；换城市失败则不显示
-      setWeather((prev) => (prev && prev.city.name === city.name ? prev : null));
+      setWeather((prev) => (prev && cityLabel(prev.city) === cityLabel(city) ? prev : null));
     }
   }, []);
 
@@ -703,12 +704,30 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       try {
-        const s = unwrap(await window.freetune.settings.get());
+        const s0 = unwrap(await window.freetune.settings.get());
         if (cancelled) return;
+        if (s0.locationConsent === null) setConsentOpen(true);
+        let s = s0;
+        if (s.city && !isChineseCity(s.city)) {
+          // 旧版本保存了英文/拼音城市（如 Yuzhong）：已授权则用中文重新定位，否则回退默认城市
+          let fixed: City = DEFAULT_CITY;
+          if (s.locationConsent === "granted") {
+            try {
+              const resolved = unwrap(await window.freetune.weather.resolveLocation()).city;
+              if (isChineseCity(resolved)) fixed = normalizeCity(resolved);
+            } catch {
+              // 定位失败回退默认城市
+            }
+          }
+          try {
+            s = unwrap(await window.freetune.settings.set({ city: fixed }));
+          } catch {
+            s = { ...s, city: fixed };
+          }
+          if (cancelled) return;
+        }
         setSettings(s);
-        if (s.locationConsent === null) {
-          setConsentOpen(true);
-        } else {
+        if (s.locationConsent !== null) {
           void loadWeather(s.city ?? DEFAULT_CITY);
         }
       } catch (e) {
@@ -746,7 +765,8 @@ export default function App() {
     setConsentOpen(false);
     let city: City = DEFAULT_CITY;
     try {
-      city = unwrap(await window.freetune.weather.resolveLocation()).city;
+      const resolved = unwrap(await window.freetune.weather.resolveLocation()).city;
+      city = isChineseCity(resolved) ? normalizeCity(resolved) : DEFAULT_CITY;
     } catch {
       // 定位失败回退默认城市
     }
@@ -770,12 +790,13 @@ export default function App() {
 
   const pickCity = useCallback(
     async (city: City) => {
+      const normalized = normalizeCity(city);
       try {
-        setSettings(unwrap(await window.freetune.settings.set({ city })));
+        setSettings(unwrap(await window.freetune.settings.set({ city: normalized })));
       } catch (e) {
         toast(`保存城市失败：${errMessage(e)}`);
       }
-      void loadWeather(city);
+      void loadWeather(normalized);
     },
     [loadWeather, toast]
   );
@@ -784,7 +805,12 @@ export default function App() {
     let city: City = DEFAULT_CITY;
     let ok = true;
     try {
-      city = unwrap(await window.freetune.weather.resolveLocation()).city;
+      const resolved = unwrap(await window.freetune.weather.resolveLocation()).city;
+      if (isChineseCity(resolved)) {
+        city = normalizeCity(resolved);
+      } else {
+        ok = false;
+      }
     } catch {
       ok = false;
     }
@@ -794,7 +820,7 @@ export default function App() {
       toast(`保存设置失败：${errMessage(e)}`);
     }
     await loadWeather(city);
-    toast(ok ? `已定位到 ${city.name}` : `定位失败，先使用 ${city.name}`);
+    toast(ok ? `已定位到 ${cityLabel(city)}` : `定位失败，先使用 ${cityLabel(city)}`);
   }, [loadWeather, toast]);
 
   // ---- 播放器 ----

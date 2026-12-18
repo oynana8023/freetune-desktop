@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { City, WeatherNow } from "../../../shared/types";
+import { cityLabel, citySubLabel } from "../../../shared/city";
 import { errMessage, unwrap } from "../api";
 import { pickGreeting, weatherGroupOf, weatherLabel } from "../../../shared/greeting";
 
@@ -74,7 +75,7 @@ export function WeatherLine({ weather, line, onPickCity }: Props) {
       >
         <MapPin size={14} strokeWidth={1.5} aria-hidden />
         <span>
-          {weather.city.name} · {weatherLabel(weather.code)} {weather.temperature}°
+          {cityLabel(weather.city)} · {weatherLabel(weather.code)} {weather.temperature}°
         </span>
         <span className="weather-line-sep" aria-hidden>
           ——
@@ -148,12 +149,7 @@ function WeatherPopover({
     <div className="popover weather-pop" ref={ref} role="dialog" aria-label="天气详情">
       <div className="weather-pop-head">
         <div>
-          <div className="weather-pop-city">
-            {weather.city.name}
-            {weather.city.admin1 && weather.city.admin1 !== weather.city.name
-              ? ` · ${weather.city.admin1}`
-              : ""}
-          </div>
+          <div className="weather-pop-city">{cityLabel(weather.city)}</div>
           <div className="weather-pop-now">
             <WeatherIcon code={weather.code} size={20} />
             <span className="num">{weather.temperature}°</span>
@@ -229,7 +225,7 @@ function WeatherPopover({
               <li key={`${c.latitude},${c.longitude}`}>
                 <button type="button" className="city-item" onClick={() => onPickCity(c)}>
                   <span>{c.name}</span>
-                  <span className="city-sub">{c.admin1 ?? ""}</span>
+                  <span className="city-sub">{citySubLabel(c)}</span>
                 </button>
               </li>
             ))}

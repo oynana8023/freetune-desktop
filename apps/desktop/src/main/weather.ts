@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { City, WeatherDay, WeatherNow } from "../shared/types";
 import { DEFAULT_CITY } from "../shared/defaults";
+import { cityFromIpWho, cityLabel, isChineseCity, normalizeCity } from "../shared/city";
 
 /* 天气缓存：30 分钟内直接用缓存；网络失败时回退到上次缓存并标记 stale */
 
@@ -38,11 +39,13 @@ function writeCache(all: Record<string, WeatherNow>): void {
 }
 
 /** 30 分钟缓存 + 离线回退：有新鲜缓存直接返回；否则请求 Open-Meteo，失败时返回旧缓存并置 stale */
-export async function fetchWeather(city: City): Promise<WeatherNow> {
+export async function fetchWeather(input: City): Promise<WeatherNow> {
+  const city = normalizeCity(input);
   const key = cityKey(city);
   const cached = readCache()[key];
-  const fresh = cached && Date.now() - cached.updatedAt < CACHE_TTL_MS;
-  if (fresh && !cached.stale) return cached;
+  const sameCity = Boolean(cached && cityLabel(cached.city) === cityLabel(city));
+  const fresh = cached && sameCity && !cached.stale && Date.now() - cached.updatedAt < CACHE_TTL_MS;
+  if (fresh) return cached;
   try {
     const data = await fetchWeatherRemote(city);
     const all = readCache();
@@ -50,7 +53,8 @@ export async function fetchWeather(city: City): Promise<WeatherNow> {
     writeCache(all);
     return data;
   } catch (e) {
-    if (cached) return { ...cached, stale: true };
+    // 离线回退时用当前请求的中文城市覆盖旧缓存里可能残留的英文地名
+    if (cached) return { ...cached, city, stale: true };
     throw e;
   }
 }
@@ -69,27 +73,11 @@ interface IpWhoResponse {
 
 export async function resolveLocationByIp(): Promise<{ city: City; source: "ip" | "fallback" }> {
   try {
-    const res = await fetch("https://ipwho.is/", { signal: AbortSignal.timeout(6000) });
+    // ipwho.is 需显式指定中文；未带语言时返回 Yuzhong / Chongqing Shi 等英文拼音
+    const res = await fetch("https://ipwho.is/?lang=zh-CN", { signal: AbortSignal.timeout(6000) });
     const data = (await res.json()) as IpWhoResponse;
-    if (
-      data.success !== false &&
-      typeof data.latitude === "number" &&
-      typeof data.longitude === "number"
-    ) {
-      const name = (data.city || data.region || data.country || "").trim();
-      if (name) {
-        return {
-          city: {
-            name,
-            latitude: data.latitude,
-            longitude: data.longitude,
-            admin1: data.region,
-            timezone: data.timezone?.id,
-          },
-          source: "ip",
-        };
-      }
-    }
+    const city = cityFromIpWho(data);
+    if (city) return { city, source: "ip" };
   } catch {
     // 落到默认城市
   }
@@ -111,13 +99,17 @@ export async function geocodeCity(query: string): Promise<City[]> {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`城市搜索失败（${res.status}）`);
   const data = (await res.json()) as { results?: GeoResult[] };
-  return (data.results ?? []).map((r) => ({
-    name: r.name,
-    latitude: r.latitude,
-    longitude: r.longitude,
-    admin1: r.admin1,
-    timezone: r.timezone,
-  }));
+  return (data.results ?? [])
+    .map((r) =>
+      normalizeCity({
+        name: r.name,
+        latitude: r.latitude,
+        longitude: r.longitude,
+        admin1: r.admin1,
+        timezone: r.timezone,
+      })
+    )
+    .filter((c) => isChineseCity(c));
 }
 
 interface ForecastResponse {

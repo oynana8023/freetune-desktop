@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
    - 依赖第三方公开接口的用例（p1/p2/p3 与 p4 的在线缓存段）在断网时会失败或跳过 */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const all = ["p1-smoke.mjs", "p1b-smoke.mjs", "p2-smoke.mjs", "p3-smoke.mjs", "p4-smoke.mjs", "p5-v04-p1.mjs", "p5-v04-p2.mjs", "p5-v04-p3.mjs", "p5-v04-p4.mjs", "p5-v041.mjs", "p5-v042.mjs", "p5-v043.mjs", "p5-v044.mjs", "p5-v045.mjs", "p5-v046.mjs"];
+const all = ["p1-smoke.mjs", "p1b-smoke.mjs", "p2-smoke.mjs", "p3-smoke.mjs", "p4-smoke.mjs", "p5-v04-p1.mjs", "p5-v04-p2.mjs", "p5-v04-p3.mjs", "p5-v04-p4.mjs", "p5-v041.mjs", "p5-v042.mjs", "p5-v043.mjs", "p5-v044.mjs", "p5-v045.mjs", "p5-v046.mjs", "p5-v047.mjs"];
 const picked = process.argv.slice(2).filter((a) => !a.startsWith("-"));
 const list = picked.length ? picked : all;
 
