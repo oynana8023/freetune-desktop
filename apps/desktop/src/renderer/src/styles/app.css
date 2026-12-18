@@ -168,13 +168,37 @@ select {
 }
 
 .titlebar-slogan {
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+  line-height: 1;
   color: var(--text-muted);
-  letter-spacing: 0.4px;
+}
+
+.titlebar-slogan::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 1px;
+  margin-right: 8px;
+  background: var(--border-strong);
+}
+
+.titlebar-slogan-a {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 1.6px;
+  color: var(--text-muted);
+}
+
+.titlebar-slogan-b {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: var(--accent-text);
 }
 
 .app {

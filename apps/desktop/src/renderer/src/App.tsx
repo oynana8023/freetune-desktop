@@ -2302,7 +2302,10 @@ export default function App() {
         <img className="titlebar-logo" src={logoUrl} alt="" width={20} height={20} draggable={false} />
         <span className="titlebar-name">FreeTune</span>
       </span>
-      <span className="titlebar-slogan">你喜欢听歌或者是你喜欢音乐，我喜欢你～</span>
+      <span className="titlebar-slogan" aria-label="你喜欢音乐，我喜欢你~">
+        <span className="titlebar-slogan-a">你喜欢音乐，</span>
+        <span className="titlebar-slogan-b">我喜欢你~</span>
+      </span>
     </div>
     <div
       className="app"

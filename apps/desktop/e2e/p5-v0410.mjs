@@ -42,6 +42,7 @@ try {
       logo: img ? { complete: img.complete, naturalW: img.naturalWidth, w: ib ? Math.round(ib.width) : 0, left: ib ? Math.round(ib.left) : -1 } : null,
       name: document.querySelector(".titlebar-name")?.textContent?.trim() ?? "",
       slogan: slogan?.textContent?.trim() ?? "",
+      sloganParts: document.querySelectorAll(".titlebar-slogan-a, .titlebar-slogan-b").length,
       sloganBox: sb ? { left: Math.round(sb.left), right: Math.round(sb.right), top: Math.round(sb.top), h: Math.round(sb.height) } : null,
       sideBrand: document.querySelectorAll(".sidebar .brand").length,
       titlebarH: tbr ? Math.round(tbr.height) : -1,
@@ -52,7 +53,8 @@ try {
   log("A brand |", JSON.stringify(brand));
   expect(Boolean(brand.logo && brand.logo.complete && brand.logo.naturalW > 0 && brand.logo.w === 20), "标题条显示真实 Logo（已加载 20px）");
   expect(brand.name === "FreeTune", "标题条显示 FreeTune 品牌名");
-  expect(brand.slogan === "你喜欢听歌或者是你喜欢音乐，我喜欢你～", "标题条右上角显示软件标语");
+  expect(brand.slogan === "你喜欢音乐，我喜欢你~", "标题条右上角显示软件标语");
+  expect(brand.sloganParts === 2, "标语采用前后分句双色排版");
   expect(brand.sloganBox && brand.sloganBox.right <= brand.winW - 138 && brand.sloganBox.top >= 0 && brand.sloganBox.top + brand.sloganBox.h <= brand.titlebarH, "标语位于标题条右上角且避开系统窗口按钮");
   expect(brand.sideBrand === 0, "侧栏不再重复 FreeTune 品牌");
   await win.screenshot({ path: path.join(shots, "30-brand-titlebar.png") });
@@ -267,7 +269,7 @@ try {
       };
     });
     log("F dark titlebar |", JSON.stringify(darkTb));
-    expect(darkTb.bg === darkTb.bodyBg && darkTb.logoLoaded && darkTb.slogan.includes("我喜欢你～"), "墨夜主题下 Logo 与标语随皮肤底色保持统一");
+    expect(darkTb.bg === darkTb.bodyBg && darkTb.logoLoaded && darkTb.slogan.includes("我喜欢你~"), "墨夜主题下 Logo 与标语随皮肤底色保持统一");
     await win.screenshot({ path: path.join(shots, "34-brand-titlebar-dark.png") });
   } finally {
     await win.evaluate((id) => window.freetune.skin.apply(id), prevSkin).catch(() => {});
