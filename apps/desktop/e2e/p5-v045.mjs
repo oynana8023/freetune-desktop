@@ -139,7 +139,10 @@ try {
     await win.waitForFunction(
       () => {
         const d = document.querySelector(".detail-page");
-        return Boolean(d && (d.querySelectorAll(".song-row").length > 0 || d.querySelector(".search-state")));
+        if (!d) return false;
+        if (d.querySelectorAll(".song-row").length > 0) return true;
+        const state = d.querySelector(".search-state")?.textContent || "";
+        return Boolean(state && !/正在加载|加载中/.test(state));
       },
       null,
       { timeout: 45000 }

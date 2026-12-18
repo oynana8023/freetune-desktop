@@ -102,9 +102,21 @@ export function sourceLabel(platform: string | null | undefined, plugins: Plugin
   return name || PLATFORM_FALLBACK_LABELS[id] || "未知音源";
 }
 
+/** 列表条目是否带付费/会员标记：只信任归一化后的 payType === 1 */
+export function isPaidListItem(item: { payType?: number } | null | undefined): boolean {
+  return Boolean(item) && item?.payType === 1;
+}
+
 /** 列表条目是否免费可播：付费/会员标记 payType === 1 视为不可免费播放 */
 export function isFreeListItem(item: { payType?: number } | null | undefined): boolean {
-  return Boolean(item) && item?.payType !== 1;
+  return Boolean(item) && !isPaidListItem(item);
+}
+
+/** 聚合搜索结果里的音源短标签（如 网易云音乐 → 网易云、QQ 音乐 → QQ） */
+export function sourceTagLabel(platform: string | null | undefined, plugins: PluginMeta[] = []): string {
+  const label = sourceLabel(platform, plugins);
+  const short = label.replace(/\s+/g, "").replace(/音乐$/, "");
+  return short || label;
 }
 
 function preferredRank(platform: string): number {
@@ -149,8 +161,4 @@ export function songsOf(res: { isEnd?: boolean; musicList?: MusicItem[]; data?: 
 } {
   const list = Array.isArray(res?.musicList) ? res.musicList : Array.isArray(res?.data) ? res.data : [];
   return { list, isEnd: res?.isEnd !== false };
-}
-
-export function asRecord(o: unknown): Record<string, unknown> {
-  return o && typeof o === "object" ? (o as Record<string, unknown>) : {};
 }

@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import type { City, WeatherNow } from "../../../shared/types";
 import { cityLabel, citySubLabel } from "../../../shared/city";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { pickGreeting, weatherGroupOf, weatherLabel } from "../../../shared/greeting";
 
 export function WeatherIcon({ code, size = 16 }: { code: number; size?: number }) {
@@ -138,7 +139,7 @@ function WeatherPopover({
     try {
       setCities(unwrap(await window.freetune.weather.geocode(query)));
     } catch (err) {
-      setError(errMessage(err));
+      setError(friendlyError(err, "城市查询失败，请稍后重试"));
       setCities(null);
     } finally {
       setSearching(false);

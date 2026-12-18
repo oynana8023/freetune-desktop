@@ -1,0 +1,864 @@
+/* ---------- 今日精选 + 新碟速报（并排双卡） ---------- */
+
+.hero-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-top: 24px;
+}
+
+.hero-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 24px;
+  align-items: center;
+  margin-top: 0;
+  padding: 26px 24px 26px 28px;
+  min-height: 276px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(24, 36, 32, 0.08);
+}
+
+.hero-card.is-loading {
+  pointer-events: none;
+}
+
+.hero-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.hero-text > .sk-block:first-child {
+  margin-top: 0;
+}
+
+.hero-kicker {
+  margin: 0 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+}
+
+.hero-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hero-sub {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.hero-play {
+  height: 40px;
+  padding: 0 20px;
+}
+
+.hero-view {
+  height: 40px;
+  padding: 0 14px;
+}
+
+.hero-err {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.hero-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 208px;
+  height: 208px;
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  box-shadow: 0 10px 26px rgba(24, 36, 32, 0.1);
+  overflow: hidden;
+}
+
+.hero-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- 新碟速报卡 ---------- */
+
+.fresh-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 276px;
+  padding: 22px 20px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.fresh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.fresh-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+}
+
+.fresh-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.fresh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-instant) var(--ease);
+}
+
+.fresh-row:hover:not(.is-skeleton) {
+  background: var(--hover);
+}
+
+.fresh-row.is-skeleton {
+  pointer-events: none;
+}
+
+.fresh-cover {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  overflow: hidden;
+}
+
+.fresh-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fresh-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fresh-name {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fresh-row:hover:not(.is-skeleton) .fresh-name {
+  color: var(--accent-text);
+}
+
+.fresh-artist {
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fresh-state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.fresh-state .btn-quiet {
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+/* ---------- 心情电台卡片 4×2 ---------- */
+
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.mood-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  transition:
+    border-color var(--dur-instant) var(--ease),
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease),
+    transform var(--dur-instant) var(--ease);
+}
+
+.mood-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.mood-card:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.mood-card.is-active {
+  background: var(--accent-tint);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+.mood-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mood-card-label {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.mood-card.is-active .mood-card-label {
+  color: var(--accent-text);
+}
+
+.mood-card-basis {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mood-card-state {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+/* ---------- 分类条（单行横滚 + 更多分类弹层） ---------- */
+
+.chip-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 12px 0 16px;
+}
+
+.chip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-right: 112px;
+}
+
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-row .tag-chip {
+  flex: none;
+}
+
+.chip-more {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 36px;
+  background: linear-gradient(90deg, rgba(246, 248, 247, 0), var(--bg) 32px);
+}
+
+.chip-more-btn {
+  height: 30px;
+  padding: 0 10px;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  background: var(--bg);
+}
+
+.chip-more-btn:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.chip-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: 420px;
+  max-width: min(420px, calc(100vw - 96px));
+  max-height: 328px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.chip-pop-group + .chip-pop-group {
+  margin-top: 14px;
+}
+
+.chip-pop-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.chip-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chip-pop-item {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  transition:
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease);
+}
+
+.chip-pop-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chip-pop-item.is-active {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* ---------- 推荐歌单预览 / 全部歌单网格 ---------- */
+
+.discover-recs .media-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.media-grid.is-dense {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  margin-top: 4px;
+}
+
+/* ---------- 排行榜卡（3 张） ---------- */
+
+.rank-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 12px;
+}
+
+.rank-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 16px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.rank-card-head {
+  min-width: 0;
+}
+
+.rank-card-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--dur-instant) var(--ease);
+}
+
+.rank-card-title:hover {
+  color: var(--accent-text);
+}
+
+.rank-card-sub {
+  margin: 2px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-card-rows {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rank-card-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.rank-no {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.rank-cover {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.rank-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rank-row-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.rank-song {
+  flex: none;
+  max-width: 62%;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-artist {
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-card-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  min-height: 92px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.rank-card-state[role="alert"] span {
+  color: var(--danger);
+}
+
+.rank-card-state .btn-quiet {
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.rank-card-foot {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.rank-card-rows + .rank-card-foot,
+.rank-card-state + .rank-card-foot {
+  margin-top: 12px;
+}
+
+.rank-play {
+  height: 30px;
+  padding: 0 10px 0 6px;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+/* ---------- 最近常听（横滑架） ---------- */
+
+.shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 168px;
+  gap: 16px;
+  margin-top: 12px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.shelf-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: left;
+  scroll-snap-align: start;
+  border-radius: var(--radius-md);
+}
+
+.shelf-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  overflow: hidden;
+}
+
+.shelf-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-base) var(--ease);
+}
+
+.shelf-card:hover .shelf-cover img {
+  transform: scale(1.03);
+}
+
+.shelf-title {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelf-card:hover .shelf-title {
+  color: var(--accent-text);
+}
+
+.shelf-artist {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 二级页头（全部歌单 / 全部榜单） ---------- */
+
+.subpage-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 1380px) {
+  .hero-row {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .hero-card {
+    grid-template-columns: minmax(0, 1fr) 172px;
+    gap: 18px;
+    padding: 22px 20px 22px 24px;
+  }
+
+  .hero-cover {
+    width: 172px;
+    height: 172px;
+  }
+
+  .hero-title {
+    font-size: 22px;
+  }
+
+  .fresh-card {
+    padding: 20px 16px 16px;
+  }
+}
+
+@media (max-width: 1060px) {
+  .hero-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-card {
+    grid-template-columns: minmax(0, 1fr) 180px;
+    gap: 20px;
+  }
+
+  .hero-cover {
+    width: 180px;
+    height: 180px;
+  }
+}
+
+@media (max-width: 1179px) {
+  .discover-recs .media-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* ============================================================
+   v0.4 P4：免费听 + 逐能力换源
+   ============================================================ */
+
+.free-head {
+  align-items: center;
+}
+
+.free-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 360px;
+  min-width: 220px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-instant) var(--ease);
+}
+
+.free-search:focus-within {
+  border-color: var(--accent);
+}
+
+.free-search-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.free-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.free-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.free-search-clear {
+  flex: none;
+}
+
+.free-search-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  font-size: var(--fs-sm);
+}
+
+.free-listen .chip-bar {
+  margin: 14px 0 4px;
+}
+
+.free-count {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.free-note {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.free-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 120px;
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.free-state p {
+  margin: 0;
+}
+
+.free-state.is-error p {
+  color: var(--danger);
+}
+
+.free-state .btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.free-state-inline {
+  margin: 12px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.free-listen .discover-recs-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.free-listen .song-row.is-skeleton {
+  pointer-events: none;
+  gap: 12px;
+}
+
+.free-listen .song-row.is-skeleton .sk-line {
+  margin-top: 0;
+}
+

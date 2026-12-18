@@ -1,0 +1,650 @@
+/* ---------- 发现页 ---------- */
+
+.discover {
+  max-width: 1240px;
+  margin: 0;
+  padding-top: 12px;
+}
+
+.discover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.discover-hello {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.discover-greeting {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+
+.discover-search {
+  margin-top: 40px;
+  max-width: 760px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 8px 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  color: var(--text-muted);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.discover-search:focus-within {
+  border-color: var(--accent);
+}
+
+.discover-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.discover-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.discover-search:focus-within :focus-visible {
+  outline: none;
+}
+
+.discover-note {
+  margin-top: 64px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  max-width: 560px;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.discover-note p {
+  margin: 0 0 4px;
+}
+
+.discover-sources {
+  margin-top: 12px !important;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* ---------- 天气行 + 弹层 ---------- */
+
+.weather-wrap {
+  position: relative;
+}
+
+.weather-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px 4px 4px;
+  margin-left: -4px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  text-align: left;
+  transition: background var(--dur-instant) var(--ease);
+}
+
+.weather-line:hover {
+  background: var(--hover);
+}
+
+.weather-line-sep {
+  color: var(--text-muted);
+}
+
+.weather-line-text {
+  color: var(--text);
+}
+
+.weather-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: 344px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur-instant) var(--ease);
+}
+
+.weather-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.weather-pop-city {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.weather-pop-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fs-2xl);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.weather-pop-now span:last-child {
+  font-size: var(--fs-md);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.weather-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 8px;
+  margin: 16px 0 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.weather-stats dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.weather-stats dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.weather-days {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.weather-days li {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.weather-day-cond {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.weather-city-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.weather-city-form input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.weather-city-form input:focus {
+  border-color: var(--accent);
+}
+
+.weather-city-form input::placeholder {
+  color: var(--text-muted);
+}
+
+.city-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.city-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+  transition: background var(--dur-instant) var(--ease);
+}
+
+.city-item:hover {
+  background: var(--hover);
+}
+
+.city-sub {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.form-error {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.form-hint {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.weather-updated {
+  margin-top: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ---------- 搜索页 ---------- */
+
+.search-page {
+  max-width: 960px;
+  margin: 0;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  color: var(--text-muted);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.search-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.search-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.search-bar input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-bar :focus-visible,
+.search-bar input:focus-visible {
+  outline: none;
+}
+
+.search-source {
+  height: 32px;
+  max-width: 168px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  outline: none;
+  cursor: pointer;
+}
+
+.search-source:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.search-state {
+  margin-top: 32px;
+  color: var(--text-secondary);
+}
+
+.search-state p {
+  margin: 0 0 12px;
+}
+
+.search-state.is-error p {
+  color: var(--danger);
+}
+
+.search-count {
+  margin: 24px 0 8px;
+  padding: 0 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.search-history {
+  margin-top: 4px;
+}
+
+.search-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.search-history-head .btn-quiet {
+  height: 26px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.search-history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.search-history-chip {
+  height: 32px;
+  max-width: 220px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    border-color var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease),
+    background var(--dur-instant) var(--ease);
+}
+
+.search-history-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.search-history-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.search-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.search-more .search-state {
+  margin-top: 0;
+  text-align: center;
+}
+
+.search-more-btn {
+  min-width: 140px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+
+.search-more-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.song-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.song-row {
+  display: grid;
+  grid-template-columns: 28px 40px minmax(0, 2.2fr) minmax(0, 1.3fr) 32px 32px 32px 44px;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-instant) var(--ease);
+  /* 长列表跳过视口外行渲染（列表虚拟化的原生化兜底） */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.song-row:hover {
+  background: var(--hover);
+}
+
+.song-row:active {
+  background: var(--active-press);
+}
+
+.song-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.song-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.song-index-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.song-hover-play {
+  display: none;
+  color: var(--text);
+}
+
+.song-row:hover .song-index-num {
+  display: none;
+}
+
+.song-row:hover .song-hover-play {
+  display: inline-flex;
+}
+
+.song-row.is-active .song-index,
+.song-row.is-active .song-hover-play {
+  color: var(--accent-text);
+}
+
+.song-cover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  overflow: hidden;
+}
+
+.song-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.song-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.song-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.song-title-line .song-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.song-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.song-tag.is-paid {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.song-title {
+  font-size: var(--fs-md);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-row.is-active .song-title {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.song-artist {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-album {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-dur {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.song-fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.song-fav-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+}
+
+.song-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.song-more-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition:
+    opacity var(--dur-instant) var(--ease),
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease);
+}
+
+.song-row:hover .song-more-btn,
+.song-row:focus-within .song-more-btn,
+.song-more-btn:focus-visible {
+  opacity: 1;
+}
+

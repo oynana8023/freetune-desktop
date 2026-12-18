@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ImageDown } from "lucide-react";
 import type { StatsRange, StatsSummary } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { fmtMinutes } from "../format";
 import { renderReportPng } from "../reportImage";
 
@@ -30,7 +31,7 @@ export function ReportPanel() {
         const res = unwrap(await window.freetune.stats.summary(range));
         if (!cancelled) setData(res);
       } catch (e) {
-        if (!cancelled) setError(errMessage(e));
+        if (!cancelled) setError(friendlyError(e, "听歌报告加载失败，请稍后重试"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -54,7 +55,7 @@ export function ReportPanel() {
       const res = unwrap(await window.freetune.stats.exportImage(dataUrl, label.replace(/\s+/g, "")));
       if (res.saved) setExportNote(res.path ? `分享图已保存：${res.path}` : "分享图已保存");
     } catch (e) {
-      setExportNote(`导出分享图失败：${errMessage(e)}`);
+      setExportNote(`导出分享图失败：${friendlyError(e)}`);
     } finally {
       setExporting(false);
     }

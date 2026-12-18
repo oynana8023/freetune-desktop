@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Disc3, ListMusic, Play, Trophy, User } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
-import { ApiError, errMessage, unwrap } from "../api";
+import { ApiError, unwrap } from "../api";
+import { friendlyError } from "../format";
 import { coverSrc } from "../media";
 import { SongRow } from "../components/SongRow";
 import { MediaCard } from "../components/MediaCard";
@@ -28,6 +29,8 @@ interface Props {
   onOpenDetail: (d: DetailTarget) => void;
   onOpenMv: (req: MvRequest) => void;
   onNeedLogin: (platform: string) => void;
+  /** 空壳状态跳转插件中心 */
+  onGoPlugins?: () => void;
 }
 
 type ArtistTab = "music" | "album" | "photos";
@@ -60,10 +63,12 @@ export function DetailPage({
   onOpenDetail,
   onOpenMv,
   onNeedLogin,
+  onGoPlugins,
 }: Props) {
   const { kind, platform, item } = target;
   const freeOnly = Boolean(target.freeOnly);
   const plugin = findPlugin(plugins, platform);
+  const missingPlugin = !plugin || Boolean(plugin.failed);
   const [songs, setSongs] = useState<MusicItem[]>([]);
   const [isEnd, setIsEnd] = useState(true);
   const [page, setPage] = useState(1);
@@ -156,6 +161,10 @@ export function DetailPage({
     setIsEnd(true);
     setPage(1);
     setMeta({});
+    if (missingPlugin) {
+      setLoading(false);
+      return;
+    }
     void (async () => {
       try {
         const res = await fetchPage(1);
@@ -183,13 +192,13 @@ export function DetailPage({
         }
       } catch (e) {
         if (token !== seqRef.current) return;
-        setError(errMessage(e));
+        setError(friendlyError(e, "加载失败，请稍后重试"));
         setErrorCode(e instanceof ApiError ? e.code : null);
       } finally {
         if (token === seqRef.current) setLoading(false);
       }
     })();
-  }, [fetchPage, kind, artistTab, reloadKey, authVersion, freeOnly]);
+  }, [fetchPage, kind, artistTab, reloadKey, authVersion, freeOnly, missingPlugin]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || isEnd) return;
@@ -230,7 +239,7 @@ export function DetailPage({
       setIsEnd(end);
     } catch (e) {
       if (token !== seqRef.current) return;
-      setMoreError(errMessage(e) || "加载更多失败，请重试");
+      setMoreError(friendlyError(e, "加载更多失败，请重试"));
       setMoreNeedLogin(e instanceof ApiError && Boolean(e.code && e.code.startsWith("AUTH_")));
     } finally {
       setLoadingMore(false);
@@ -262,6 +271,7 @@ export function DetailPage({
   const showEmpty =
     !loading &&
     !error &&
+    !missingPlugin &&
     ((kind === "artist" && artistTab === "album")
       ? albums.length === 0
       : kind === "artist" && artistTab === "photos"
@@ -340,6 +350,19 @@ export function DetailPage({
               重试
             </button>
           </div>
+        </div>
+      )}
+
+      {!loading && missingPlugin && (
+        <div className="search-state">
+          <p>当前还没有可用音源，需要订阅或安装对应音源插件后才能查看详情和播放。</p>
+          {onGoPlugins && (
+            <div className="state-actions">
+              <button type="button" className="btn-primary" onClick={onGoPlugins}>
+                去插件中心
+              </button>
+            </div>
+          )}
         </div>
       )}
 

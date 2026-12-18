@@ -1,7 +1,7 @@
 {
   "name": "@freetune/desktop",
   "productName": "FreeTune",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "private": true,
   "description": "FreeTune 桌面端（Electron）",
   "author": "FreeTune",
@@ -87,7 +87,6 @@
   },
   "dependencies": {
     "@freetune/hub": "*",
-    "@types/qrcode": "^1.5.6",
     "axios": "^1.7.9",
     "big-integer": "^1.6.52",
     "crypto-js": "^4.2.0",
@@ -102,6 +101,7 @@
   "devDependencies": {
     "@types/crypto-js": "^4.2.2",
     "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.6",
     "@types/qs": "^6.9.17",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

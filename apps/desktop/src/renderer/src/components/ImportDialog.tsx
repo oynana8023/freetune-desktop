@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { fmtTime } from "../format";
 import { sortByPreferred } from "../normalize";
 import { useFocusTrap } from "../useFocusTrap";
@@ -55,7 +56,7 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
             return;
           }
         } catch (err) {
-          lastErr = errMessage(err);
+          lastErr = friendlyError(err, "没认出这个链接");
         }
       }
       for (const p of importers) {
@@ -66,7 +67,7 @@ export function ImportDialog({ plugins, onClose, onPlayList, onEnqueue }: Props)
             return;
           }
         } catch (err) {
-          lastErr = errMessage(err);
+          lastErr = friendlyError(err, "没认出这个链接");
         }
       }
       setError(lastErr || "没认出这个链接");

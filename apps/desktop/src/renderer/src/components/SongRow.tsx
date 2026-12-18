@@ -12,6 +12,8 @@ interface Props {
   favorite?: boolean;
   /** 歌词搜索结果里的命中行 */
   matchText?: string;
+  /** 聚合搜索结果里的来源短标签（如 网易云 / QQ） */
+  sourceTag?: string;
   /** 提供时行尾显示 MV 徽标 */
   onOpenMv?: () => void;
   onPlay: () => void;
@@ -26,6 +28,7 @@ export function SongRow({
   active = false,
   favorite = false,
   matchText,
+  sourceTag,
   onOpenMv,
   onPlay,
   onToggleFavorite,
@@ -65,7 +68,15 @@ export function SongRow({
         {item.artwork ? <img src={coverSrc(item.artwork)} alt="" loading="lazy" /> : <Music2 size={16} strokeWidth={1.5} />}
       </span>
       <span className="song-main">
-        <span className="song-title">{item.title}</span>
+        <span className="song-title-line">
+          <span className="song-title">{item.title}</span>
+          {item.payType === 1 && (
+            <span className="song-tag is-paid" title="会员或付费曲目，当前音源可能无法免费播放">
+              VIP
+            </span>
+          )}
+          {sourceTag && <span className="song-tag">{sourceTag}</span>}
+        </span>
         <span className="song-artist">{item.artist}</span>
       </span>
       {matchText ? (

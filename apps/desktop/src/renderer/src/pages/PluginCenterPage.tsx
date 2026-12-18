@@ -39,6 +39,33 @@ interface CheckInEntry {
   error?: string;
 }
 
+type InstallPhase = "download" | "verify" | "load" | "done" | "error";
+
+interface InstallProgress {
+  phase: InstallPhase;
+  platform: string;
+  name?: string;
+  index: number;
+  total: number;
+  message?: string;
+}
+
+function progressLabel(p: InstallProgress): string {
+  const name = p.name || p.platform || "插件";
+  if (p.phase === "done") return "安装完成，正在刷新插件…";
+  if (p.phase === "error") return p.message || `安装 ${name} 失败`;
+  const step = p.phase === "download" ? "下载中" : p.phase === "verify" ? "校验中" : "加载中";
+  return `正在安装 ${p.index}/${p.total} · ${name}（${step}）…`;
+}
+
+function hostOf(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).host;
+  } catch {
+    return rawUrl;
+  }
+}
+
 const RECOMMENDED_SUB_URL = "https://gitee.com/star_en/freetune-music-sources";
 
 function vipText(account: AccountInfo | null | undefined, status: AuthStatus | undefined): string {
@@ -77,6 +104,8 @@ export function PluginCenterPage({
   const [parsed, setParsed] = useState<SubscriptionParsed | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [installing, setInstalling] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
   const [importingLocal, setImportingLocal] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
@@ -154,6 +183,8 @@ export function PluginCenterPage({
     setParsing(true);
     setSubError(null);
     setInstallError(null);
+    setConfirming(false);
+    setProgress(null);
     try {
       const res = unwrap(await window.freetune.plugins.parseSubscription(url));
       setParsed(res);
@@ -180,7 +211,23 @@ export function PluginCenterPage({
   const closeDialog = () => {
     if (installing) return;
     setParsed(null);
+    setConfirming(false);
+    setProgress(null);
     setInstallError(null);
+  };
+
+  const cancelConfirm = () => {
+    if (installing) return;
+    setConfirming(false);
+    setProgress(null);
+    setInstallError(null);
+  };
+
+  const beginConfirm = () => {
+    if (installing || selected.size === 0) return;
+    setInstallError(null);
+    setProgress(null);
+    setConfirming(true);
   };
 
   const togglePick = (platform: string) => {
@@ -193,20 +240,33 @@ export function PluginCenterPage({
   };
 
   const allSelected = Boolean(parsed && parsed.packages.length > 0 && parsed.packages.every((p) => selected.has(p.platform)));
+  const selectedPkgs = parsed ? parsed.packages.filter((p) => selected.has(p.platform)) : [];
 
   const installSelected = async () => {
     if (!parsed || selected.size === 0 || installing) return;
     setInstalling(true);
     setInstallError(null);
+    setProgress(null);
+    const pluginsApi = window.freetune.plugins as typeof window.freetune.plugins & {
+      onInstallProgress?: (cb: (p: InstallProgress) => void) => () => void;
+    };
+    let offProgress: (() => void) | undefined;
     try {
+      offProgress = pluginsApi.onInstallProgress?.((p) => {
+        if (p && typeof p === "object") setProgress(p);
+      });
       const sync = unwrap(await window.freetune.plugins.installSubscription(parsed.url, [...selected]));
       onSync(sync);
       setParsed(null);
+      setConfirming(false);
+      setProgress(null);
       setSubUrl("");
       setSubOpen(false);
     } catch (err) {
       setInstallError(errMessage(err));
     } finally {
+      offProgress?.();
+      setProgress(null);
       setInstalling(false);
     }
   };
@@ -551,54 +611,84 @@ export function PluginCenterPage({
                 <X size={16} strokeWidth={1.5} />
               </button>
             </header>
-            <div className="pc-dialog-tools">
-              <button
-                type="button"
-                className="btn-quiet"
-                onClick={() =>
-                  setSelected(
-                    allSelected ? new Set() : new Set(parsed.packages.map((p) => p.platform))
-                  )
-                }
-              >
-                {allSelected ? "取消全选" : "全选"}
-              </button>
-            </div>
-            <ul className="pc-pick-list">
-              {parsed.packages.map((p) => (
-                <li key={p.platform}>
-                  <label className="pc-pick-row">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(p.platform)}
-                      onChange={() => togglePick(p.platform)}
-                      aria-label={`选择 ${p.name}`}
-                    />
-                    <span className="pc-pick-main">
-                      <span className="pc-title-row">
-                        <span className="pc-name">{p.name}</span>
-                        <span className="pc-platform">{p.platform}</span>
-                        <span className="pc-ver num">v{p.version}</span>
-                        {p.installed && (
-                          <span className="pc-tag">
-                            {p.installedVersion === p.version ? "已安装" : `已安装 v${p.installedVersion}`}
+            {confirming ? (
+              <>
+                <div className="pc-dialog-tools">
+                  <span className="pc-desc">来源 {hostOf(parsed.url)} · 将从该订阅源安装以下音源</span>
+                </div>
+                <ul className="pc-pick-list">
+                  {selectedPkgs.map((p) => (
+                    <li key={p.platform}>
+                      <div className="pc-pick-row">
+                        <span className="pc-pick-main">
+                          <span className="pc-title-row">
+                            <span className="pc-name">{p.name}</span>
+                            <span className="pc-platform">{p.platform}</span>
+                            <span className="pc-ver num">v{p.version}</span>
                           </span>
-                        )}
-                      </span>
-                      {p.abilities && p.abilities.length > 0 && (
-                        <span className="pc-caps">
-                          {p.abilities.map((c) => (
-                            <span className="pc-cap" key={c}>
-                              {CAPABILITY_LABELS[c] ?? c}
-                            </span>
-                          ))}
                         </span>
-                      )}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {installing && (
+                  <p className="pc-desc" role="status">
+                    {progress ? progressLabel(progress) : "正在安装…"}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="pc-dialog-tools">
+                  <button
+                    type="button"
+                    className="btn-quiet"
+                    onClick={() =>
+                      setSelected(
+                        allSelected ? new Set() : new Set(parsed.packages.map((p) => p.platform))
+                      )
+                    }
+                  >
+                    {allSelected ? "取消全选" : "全选"}
+                  </button>
+                </div>
+                <ul className="pc-pick-list">
+                  {parsed.packages.map((p) => (
+                    <li key={p.platform}>
+                      <label className="pc-pick-row">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(p.platform)}
+                          onChange={() => togglePick(p.platform)}
+                          aria-label={`选择 ${p.name}`}
+                        />
+                        <span className="pc-pick-main">
+                          <span className="pc-title-row">
+                            <span className="pc-name">{p.name}</span>
+                            <span className="pc-platform">{p.platform}</span>
+                            <span className="pc-ver num">v{p.version}</span>
+                            {p.installed && (
+                              <span className="pc-tag">
+                                {p.installedVersion === p.version ? "已安装" : `已安装 v${p.installedVersion}`}
+                              </span>
+                            )}
+                          </span>
+                          {p.abilities && p.abilities.length > 0 && (
+                            <span className="pc-caps">
+                              {p.abilities.map((c) => (
+                                <span className="pc-cap" key={c}>
+                                  {CAPABILITY_LABELS[c] ?? c}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             {installError && (
               <p className="pc-error" role="alert">
                 {installError}
@@ -606,13 +696,18 @@ export function PluginCenterPage({
             )}
             <footer className="pc-dialog-foot">
               <span className="pc-dialog-count num">已选 {selected.size} 个</span>
+              {confirming && !installing && (
+                <button type="button" className="btn-quiet" onClick={cancelConfirm}>
+                  取消
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-primary"
                 disabled={installing || selected.size === 0}
-                onClick={() => void installSelected()}
+                onClick={() => (confirming ? void installSelected() : beginConfirm())}
               >
-                {installing ? "导入中…" : "导入所选"}
+                {installing ? "导入中…" : confirming ? "确认安装" : "导入所选"}
               </button>
             </footer>
           </div>

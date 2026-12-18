@@ -55,7 +55,7 @@ export function DeskLyrics() {
     root.dataset.scheme = theme["--scheme"] === "dark" ? "dark" : "light";
   }, [state?.theme]);
 
-  const lines = state?.lines ?? [];
+  const lines = useMemo<DesktopLyricsState["lines"]>(() => state?.lines ?? [], [state?.lines]);
   const currentTime = state?.currentTime ?? 0;
   const locked = prefs.locked;
 

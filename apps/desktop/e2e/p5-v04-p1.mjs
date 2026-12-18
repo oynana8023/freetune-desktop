@@ -49,7 +49,7 @@ try {
   expect(readSettings().closeAction === "ask", "可改回每次询问");
 
   /* ---- B. 关闭弹框：取消 / 记住最小化 ---- */
-  await win.evaluate(() => window.close());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await win.waitForSelector('.modal:has-text("关闭 FreeTune")', { timeout: 6000 });
   log("B dialog opts:", (await win.locator(".close-choice-opt strong").allInnerTexts()).map(clean).join(" / "));
   await win.screenshot({ path: path.join(shots, "v04-close-dialog.png") });
@@ -57,7 +57,7 @@ try {
   await win.waitForSelector('.modal:has-text("关闭 FreeTune")', { state: "detached", timeout: 4000 });
   expect((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())) === true, "Esc 取消后窗口仍在");
 
-  await win.evaluate(() => window.close());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await win.waitForSelector('.modal:has-text("关闭 FreeTune")', { timeout: 6000 });
   await win.check(".close-choice-remember input");
   await win.click('.close-choice-opt:has-text("最小化到托盘")');
@@ -75,7 +75,7 @@ try {
   });
   await win.waitForTimeout(500);
   // 记住后再次关闭 → 不再弹框，直接隐藏
-  await win.evaluate(() => window.close());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await win.waitForTimeout(900);
   const visibleSecond = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
   expect(visibleSecond === false && (await win.locator('.modal:has-text("关闭 FreeTune")').count()) === 0, "记住后再次关闭不再弹框，直接最小化");
@@ -93,6 +93,8 @@ try {
   /* ---- C. 音质真按钮 ---- */
   await win.click('.side-item:has-text("搜索")');
   await win.waitForSelector(".search-bar input", { timeout: 8000 });
+  await win.selectOption(".search-source", "ne-source");
+  await win.waitForTimeout(400);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForFunction(() => document.querySelectorAll(".song-row").length > 0, null, { timeout: 45000 });
@@ -153,7 +155,7 @@ try {
   await win.keyboard.press("Escape");
   await win.waitForTimeout(400);
   const stageGone = (await win.locator(".stage").count()) === 0;
-  await win.evaluate(() => window.close());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await win.waitForSelector('.modal:has-text("关闭 FreeTune")', { timeout: 6000 });
   // 点击后进程立即退出，页面关闭导致的 click 中断属预期
   await win.click('.close-choice-opt:has-text("彻底退出")').catch(() => {});

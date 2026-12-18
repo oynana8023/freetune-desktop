@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, screen } from "electron";
 import path from "node:path";
 import { log } from "./logger";
+import { attachNavigationGuards } from "./navigation";
 import { getSettings, patchSettings } from "./settings";
 import type {
   DesktopLyricLine,
@@ -163,10 +164,11 @@ function createLyricWindow(): BrowserWindow {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
   win = w;
+  attachNavigationGuards(w.webContents, path.join(__dirname, "../renderer"));
   clickThrough = prefs.locked;
   w.setAlwaysOnTop(true, "floating");
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen, shell, type IpcMainInvokeEvent } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyError } from "@freetune/hub";
@@ -16,6 +16,7 @@ import {
   syncPlugins,
   uninstallPlugin,
 } from "./plugins";
+import { attachNavigationGuards, openAllowedExternal } from "./navigation";
 import { clearCredential, setCredential } from "./credentials";
 import {
   addHistory,
@@ -240,10 +241,11 @@ function createWindow(): void {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
   const win = mainWindow;
+  attachNavigationGuards(win.webContents, path.join(__dirname, "../renderer"));
   win.once("ready-to-show", () => {
     setBootMs(Date.now() - bootStart);
     log("boot", `主窗口就绪 ${Date.now() - bootStart}ms`);
@@ -304,17 +306,26 @@ function createWindow(): void {
 
 type Handler = (...args: never[]) => unknown | Promise<unknown>;
 
+async function runSafe(channel: string, run: () => unknown | Promise<unknown>): Promise<RpcResult<unknown>> {
+  try {
+    const data = await run();
+    return { ok: true, data };
+  } catch (e) {
+    const info = classifyError(e);
+    log("ipc", `${channel} 失败 [${info.code}] ${info.message}`);
+    return { ok: false, error: { code: info.code, message: info.message } };
+  }
+}
+
 function safeHandle(channel: string, fn: Handler): void {
-  ipcMain.handle(channel, async (_event, ...args): Promise<RpcResult<unknown>> => {
-    try {
-      const data = await fn(...(args as never[]));
-      return { ok: true, data };
-    } catch (e) {
-      const info = classifyError(e);
-      log("ipc", `${channel} 失败 [${info.code}] ${info.message}`);
-      return { ok: false, error: { code: info.code, message: info.message } };
-    }
-  });
+  ipcMain.handle(channel, (_event, ...args) => runSafe(channel, () => fn(...(args as never[]))));
+}
+
+function safeHandleWithEvent(
+  channel: string,
+  fn: (event: IpcMainInvokeEvent, ...args: never[]) => unknown | Promise<unknown>
+): void {
+  ipcMain.handle(channel, (event, ...args) => runSafe(channel, () => fn(event, ...(args as never[]))));
 }
 
 function registerIpc(): void {
@@ -335,8 +346,11 @@ function registerIpc(): void {
   );
   safeHandle("ft:plugins:refresh", () => refreshPlugins());
   safeHandle("ft:plugins:parse-subscription", (url: string) => parseSubscription(url));
-  safeHandle("ft:plugins:install-subscription", async (url: string, platforms: string[]) => {
-    const sync = await installSubscription(pluginLoader, url, platforms);
+  safeHandleWithEvent("ft:plugins:install-subscription", async (event, url: string, platforms: string[]) => {
+    const sender = event.sender;
+    const sync = await installSubscription(pluginLoader, url, platforms, (progress) => {
+      if (!sender.isDestroyed()) sender.send("ft:plugins:install-progress", progress);
+    });
     pluginsReady = Promise.resolve(sync);
     lastPluginSync = sync;
     return sync;
@@ -579,13 +593,7 @@ function registerIpc(): void {
     }
     return true;
   });
-  safeHandle("ft:app:open-external", async (url: string) => {
-    if (typeof url !== "string" || !/^https:\/\/github\.com\/oynana8023\/freetune-desktop(\/|$)/.test(url)) {
-      throw new Error("只允许打开发布页链接");
-    }
-    await shell.openExternal(url);
-    return true;
-  });
+  safeHandle("ft:app:open-external", async (url: string) => openAllowedExternal(url));
   safeHandle("ft:diag:export", () =>
     exportDiagnostics(lastPluginSync?.metas ?? [], lastPluginSync?.manifestVersion ?? "")
   );

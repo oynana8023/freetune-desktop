@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { RefreshCw, X } from "lucide-react";
 import type { PluginMeta } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { useFocusTrap } from "../useFocusTrap";
 
 type Mode = "qr" | "wx" | "cookie";
@@ -90,7 +91,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         setQrInfo({ key: String(res?.key ?? ""), image });
         setQrMsg("等待扫码");
       } catch (e) {
-        if (!cancelled) setQrError(errMessage(e));
+        if (!cancelled) setQrError(friendlyError(e, "登录失败，请稍后重试"));
       }
     })();
     return () => {
@@ -121,7 +122,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
           return;
         } else if (s === "failed") {
           setQrExpired(true);
-          setQrMsg(res?.message || "登录没有完成，刷新二维码再试一次");
+          setQrMsg(friendlyError(res?.message || "", "登录没有完成，刷新二维码再试一次"));
           return;
         } else {
           setQrMsg("等待扫码");
@@ -131,7 +132,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         fails += 1;
         if (fails >= 5) {
           setQrExpired(true);
-          setQrMsg(errMessage(e));
+          setQrMsg(friendlyError(e, "登录失败，请稍后重试"));
           return;
         }
       }
@@ -166,7 +167,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         setWxInfo({ uuid: res.uuid, image });
         setWxMsg("请用微信扫码");
       } catch (e) {
-        if (!cancelled) setWxError(errMessage(e));
+        if (!cancelled) setWxError(friendlyError(e, "登录失败，请稍后重试"));
       }
     })();
     return () => {
@@ -208,7 +209,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
           } catch (e) {
             if (!cancelled) {
               setWxExpired(true);
-              setWxMsg(errMessage(e));
+              setWxMsg(friendlyError(e, "登录失败，请稍后重试"));
             }
           }
           return;
@@ -224,7 +225,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         fails += 1;
         if (fails >= 3) {
           setWxExpired(true);
-          setWxMsg(errMessage(e));
+          setWxMsg(friendlyError(e, "登录失败，请稍后重试"));
           return;
         }
       }
@@ -255,7 +256,7 @@ export function LoginDialog({ plugin, onClose, onSuccess }: Props) {
         setCookieError("已保存，但没通过校验：确认复制的是完整 Cookie（当前登录状态），没有过期。");
       }
     } catch (err) {
-      setCookieError(errMessage(err));
+      setCookieError(friendlyError(err, "登录失败，请稍后重试"));
     } finally {
       setSaving(false);
     }

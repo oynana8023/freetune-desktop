@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { RefreshCw, Search, X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { normText, platformOf, type DetailTarget } from "../normalize";
 import { ChipBar } from "../components/ChipBar";
 import { MediaCard } from "../components/MediaCard";
@@ -9,11 +10,14 @@ import { SongRow } from "../components/SongRow";
 
 interface Props {
   plugins: PluginMeta[];
+  pluginsLoaded?: boolean;
   activeItemId?: string;
   favoriteKeys: Set<string>;
   onPlay: (item: MusicItem, list: MusicItem[]) => void;
   onToggleFavorite: (item: MusicItem) => void;
   onOpenDetail: (target: DetailTarget) => void;
+  /** 空壳状态跳转插件中心 */
+  onGoPlugins?: () => void;
 }
 
 interface Category {
@@ -105,9 +109,19 @@ function pickRecPlatform(plugins: PluginMeta[]): string {
 }
 
 /** 免费听独立页：仅免费可播；分类 chip + 专区内搜索 + 免费精选歌单 + 免费单曲 Top20 */
-export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, onToggleFavorite, onOpenDetail }: Props) {
+export function FreeListenPage({
+  plugins,
+  pluginsLoaded = true,
+  activeItemId,
+  favoriteKeys,
+  onPlay,
+  onToggleFavorite,
+  onOpenDetail,
+  onGoPlugins,
+}: Props) {
   const platforms = useMemo(() => orderedPlatforms(plugins), [plugins]);
   const recPlatform = useMemo(() => pickRecPlatform(plugins), [plugins]);
+  const noSource = platforms.length === 0 && recPlatform === "";
 
   const [cat, setCat] = useState("all");
   const [songs, setSongs] = useState<MusicItem[]>([]);
@@ -159,7 +173,7 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
       } catch (e) {
         if (!cancelled) {
           setSongs([]);
-          setSongsError(errMessage(e));
+          setSongsError(friendlyError(e, "免费歌曲加载失败，检查网络后重试"));
         }
       } finally {
         if (!cancelled) setSongsLoading(false);
@@ -198,7 +212,7 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
       } catch (e) {
         if (!cancelled) {
           setPlaylists([]);
-          setPlError(errMessage(e) || "免费歌单加载失败，检查网络后重试");
+          setPlError(friendlyError(e, "免费歌单加载失败，检查网络后重试"));
         }
       } finally {
         if (!cancelled) setPlLoading(false);
@@ -264,7 +278,7 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
         }
       } catch (e) {
         if (token !== searchSeq.current) return;
-        setSearchError(errMessage(e));
+        setSearchError(friendlyError(e, "搜索失败，检查网络后重试"));
       } finally {
         if (token === searchSeq.current) setSearchLoading(false);
       }
@@ -329,15 +343,30 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
               <X size={14} strokeWidth={1.5} />
             </button>
           )}
-          <button type="submit" className="btn-primary free-search-btn" disabled={!input.trim()}>
+          <button type="submit" className="btn-primary free-search-btn" disabled={!input.trim() || noSource}>
             搜索
           </button>
         </form>
       </header>
 
-      {!submitted && <ChipBar items={chips} value={cat} onChange={setCat} ariaLabel="免费听分类" />}
+      {!submitted && !noSource && <ChipBar items={chips} value={cat} onChange={setCat} ariaLabel="免费听分类" />}
 
-      {submitted ? (
+      {noSource ? (
+        pluginsLoaded ? (
+          <div className="free-state">
+            <p>当前还没有可用音源，需要订阅或安装音源插件后才能浏览和播放免费歌曲。</p>
+            {onGoPlugins && (
+              <button type="button" className="btn-primary" onClick={onGoPlugins}>
+                去插件中心
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="free-state" role="status">
+            <p>正在连接音源…</p>
+          </div>
+        )
+      ) : submitted ? (
         <section className="discover-sec free-results" aria-label="免费听搜索结果">
           <div className="discover-sec-head lib-head-row">
             <h2 className="section-title">“{submitted}” 的免费结果</h2>

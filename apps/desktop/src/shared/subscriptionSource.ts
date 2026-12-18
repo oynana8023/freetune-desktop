@@ -41,12 +41,65 @@ const REPO_HOSTS: Record<string, RepoHost> = {
   "www.github.com": "github",
 };
 
+/** 订阅供应链校验：只允许 https://；仅本地测试地址（localhost / 127.0.0.1 / [::1]）允许 http:// */
+export function isLoopbackHost(hostname: string): boolean {
+  const h = String(hostname ?? "").toLowerCase().replace(/\.+$/, "");
+  return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+}
+
+export function isAllowedSourceUrl(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (!u.hostname) return false;
+  if (u.protocol === "https:") return true;
+  if (u.protocol === "http:") return isLoopbackHost(u.hostname);
+  return false;
+}
+
+const MAX_SOURCE_REDIRECTS = 3;
+
+/** 重定向落点校验：默认必须同源（协议+主机+端口一致）；唯一例外是 Gitee 仓库 raw 链接 302 到官方 CDN */
+export function isAllowedSubscriptionRedirect(fromUrl: string, toUrl: string): boolean {
+  let from: URL;
+  let to: URL;
+  try {
+    from = new URL(fromUrl);
+    to = new URL(toUrl);
+  } catch {
+    return false;
+  }
+  if (!isAllowedSourceUrl(to.toString())) return false;
+  if (to.origin === from.origin) return true;
+  const fromHost = from.hostname.toLowerCase();
+  if (
+    from.protocol === "https:" &&
+    (fromHost === "gitee.com" || fromHost === "www.gitee.com") &&
+    to.protocol === "https:" &&
+    to.hostname.toLowerCase() === "raw.giteeusercontent.com"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function exactOriginUrl(raw: string): string {
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "(无法解析)";
+  }
+}
+
 function normalizeInputUrl(input: string): URL {
   let raw = String(input ?? "").trim();
   if (!raw) throw new Error("请输入订阅地址");
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
     if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#]|$)/i.test(raw)) raw = `https://${raw}`;
-    else throw new Error("订阅地址需要以 http:// 或 https:// 开头");
+    else throw new Error("订阅地址需要以 https:// 开头（本地测试可用 http://localhost 或 http://127.0.0.1）");
   }
   let u: URL;
   try {
@@ -54,8 +107,13 @@ function normalizeInputUrl(input: string): URL {
   } catch {
     throw new Error("订阅地址格式不正确");
   }
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("订阅地址需要以 http:// 或 https:// 开头");
+  if (u.protocol !== "https:" && u.protocol !== "http:") {
+    throw new Error("订阅地址仅支持 https://（本地测试可用 http://localhost 或 http://127.0.0.1）");
+  }
   if (!u.hostname) throw new Error("订阅地址格式不正确");
+  if (u.protocol === "http:" && !isLoopbackHost(u.hostname)) {
+    throw new Error("订阅地址必须使用 https://（仅本地测试地址允许 http://localhost、http://127.0.0.1 或 http://[::1]）");
+  }
   return u;
 }
 
@@ -168,13 +226,41 @@ function planFor(u: URL): SourcePlan {
 
 function defaultFetch(timeoutMs: number): FetchText {
   return async (url) => {
-    const res = await fetch(url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: { "User-Agent": "FreeTune-Desktop/0.4" },
-    });
-    const text = await res.text();
-    return { status: res.status, ok: res.ok, text };
+    const deadline = Date.now() + timeoutMs;
+    let current = url;
+    for (let hop = 0; ; hop += 1) {
+      if (!isAllowedSourceUrl(current)) throw new Error("订阅地址必须使用 https://（仅本地测试地址允许 http://）");
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error("请求超时");
+      const res = await fetch(current, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(remaining),
+        headers: { "User-Agent": "FreeTune-Desktop/0.4" },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        try {
+          await res.body?.cancel();
+        } catch {
+          // 忽略释放失败
+        }
+        if (!loc) return { status: res.status, ok: false, text: "" };
+        if (hop >= MAX_SOURCE_REDIRECTS) throw new Error("订阅地址重定向次数过多");
+        let next: string;
+        try {
+          next = new URL(loc, current).toString();
+        } catch {
+          throw new Error("订阅地址重定向格式不正确");
+        }
+        if (!isAllowedSubscriptionRedirect(current, next)) {
+          throw new Error(`订阅地址重定向到不允许的来源（${exactOriginUrl(next)}），已拒绝`);
+        }
+        current = next;
+        continue;
+      }
+      const text = await res.text();
+      return { status: res.status, ok: res.ok, text };
+    }
   };
 }
 

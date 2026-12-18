@@ -21,7 +21,8 @@ import type {
   UpdaterStatus,
   WeatherNow,
 } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { cityLabel, citySubLabel } from "../../../shared/city";
 import { fmtMinutes } from "../format";
 import { scrollTargetIntoView } from "../scroll";
@@ -54,13 +55,13 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl + ← / →", "上一首 / 下一首"],
   ["↑ / ↓", "音量 ±5%"],
   ["M", "静音 / 取消静音"],
-  ["L", "桌面歌词"],
+  ["L", "歌词抽屉"],
   ["Q", "播放队列"],
   ["S", "随机播放"],
   ["R", "切换循环模式"],
   ["Ctrl + F", "聚焦搜索框"],
   ["Ctrl + Alt + Space", "全局播放 / 暂停"],
-  ["Ctrl + Alt + M", "全局下一首"],
+  ["Ctrl + Alt + M", "显示主窗口"],
 ];
 
 const SECTIONS = [
@@ -203,7 +204,7 @@ export function SettingsPage({
     try {
       setCities(unwrap(await window.freetune.weather.geocode(query)));
     } catch (err) {
-      setCityError(errMessage(err));
+      setCityError(friendlyError(err, "城市查询失败，请稍后重试"));
       setCities(null);
     } finally {
       setSearching(false);
@@ -239,7 +240,7 @@ export function SettingsPage({
       setCache(res);
       onToast("媒体缓存已清理");
     } catch (e) {
-      onToast(`清理缓存失败：${errMessage(e)}`);
+      onToast(`清理缓存失败：${friendlyError(e)}`);
     }
   };
 
@@ -249,7 +250,7 @@ export function SettingsPage({
       setTotals(res);
       onToast("听歌统计已清空");
     } catch (e) {
-      onToast(`清空统计失败：${errMessage(e)}`);
+      onToast(`清空统计失败：${friendlyError(e)}`);
     }
   };
 
@@ -261,7 +262,7 @@ export function SettingsPage({
     try {
       unwrap(await window.freetune.app.reveal(target, filePath));
     } catch (e) {
-      onToast(`打不开：${errMessage(e)}`);
+      onToast(`打不开：${friendlyError(e)}`);
     }
   };
 
@@ -271,7 +272,7 @@ export function SettingsPage({
       const s = unwrap(await window.freetune.updater.check());
       setUpdater(s);
     } catch (e) {
-      onToast(`检查更新失败：${errMessage(e)}`);
+      onToast(`检查更新失败：${friendlyError(e)}`);
     } finally {
       setChecking(false);
     }
@@ -281,7 +282,7 @@ export function SettingsPage({
     try {
       unwrap(await window.freetune.updater.install());
     } catch (e) {
-      onToast(`安装更新失败：${errMessage(e)}`);
+      onToast(`安装更新失败：${friendlyError(e)}`);
     }
   };
 
@@ -291,7 +292,7 @@ export function SettingsPage({
       setDiag(unwrap(await window.freetune.diag.export()));
       onToast("诊断包已导出");
     } catch (e) {
-      onToast(`导出诊断包失败：${errMessage(e)}`);
+      onToast(`导出诊断包失败：${friendlyError(e)}`);
     } finally {
       setExporting(false);
     }
@@ -301,7 +302,7 @@ export function SettingsPage({
     try {
       unwrap(await window.freetune.app.openExternal(url));
     } catch (e) {
-      onToast(`打不开链接：${errMessage(e)}`);
+      onToast(`打不开链接：${friendlyError(e)}`);
     }
   };
 

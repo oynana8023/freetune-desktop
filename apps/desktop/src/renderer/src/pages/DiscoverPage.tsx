@@ -11,7 +11,8 @@ import type {
   TopListGroup,
   WeatherNow,
 } from "../../../shared/types";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { coverSrc } from "../media";
 import { useDailyGreeting } from "../weather/useDailyGreeting";
 import { WeatherLine } from "../weather/WeatherLine";
@@ -32,6 +33,7 @@ import {
 interface Props {
   weather: WeatherNow | null;
   plugins: PluginMeta[];
+  pluginsLoaded?: boolean;
   pluginsError: boolean;
   history: MusicItem[];
   onPickCity: (city: City) => void;
@@ -39,6 +41,8 @@ interface Props {
   onPlayList: (list: MusicItem[]) => void;
   onPlayItem: (item: MusicItem, list: MusicItem[]) => void;
   onOpenDetail: (d: DetailTarget) => void;
+  /** 空壳状态跳转插件中心 */
+  onGoPlugins?: () => void;
 }
 
 type SubPage = { kind: "playlists"; tagId: string } | { kind: "ranks" } | null;
@@ -60,6 +64,7 @@ function rankDesc(o: MusicItem): string {
 export function DiscoverPage({
   weather,
   plugins,
+  pluginsLoaded = true,
   pluginsError,
   history,
   onPickCity,
@@ -67,10 +72,13 @@ export function DiscoverPage({
   onPlayList,
   onPlayItem,
   onOpenDetail,
+  onGoPlugins,
 }: Props) {
   const { greeting, line } = useDailyGreeting(weather);
   const [sub, setSub] = useState<SubPage>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const readyCount = useMemo(() => plugins.filter((p) => !p.failed).length, [plugins]);
+  const emptyShell = pluginsLoaded && readyCount === 0;
 
   useEffect(() => {
     rootRef.current?.closest(".content")?.scrollTo({ top: 0 });
@@ -110,15 +118,31 @@ export function DiscoverPage({
         </p>
       )}
 
-      <HeroSection plugins={plugins} history={history} onPlayList={onPlayList} onOpenDetail={onOpenDetail} />
-      <MoodRadio plugins={plugins} weather={weather} onPlayList={onPlayList} />
-      <RecommendSection
-        plugins={plugins}
-        onOpenDetail={onOpenDetail}
-        onOpenAll={(tagId) => setSub({ kind: "playlists", tagId })}
-      />
-      <RankSection plugins={plugins} onOpenDetail={onOpenDetail} onPlayList={onPlayList} onOpenAll={() => setSub({ kind: "ranks" })} />
-      <RecentShelf history={history} onPlayItem={onPlayItem} />
+      {emptyShell ? (
+        <>
+          <div className="discover-sec-state" role="status">
+            <span>当前还没有可用音源，需要订阅或安装音源插件后才能推荐、搜索和播放歌曲。</span>
+            {onGoPlugins && (
+              <button type="button" className="btn-primary" onClick={onGoPlugins}>
+                去插件中心
+              </button>
+            )}
+          </div>
+          <RecentShelf history={history} onPlayItem={onPlayItem} />
+        </>
+      ) : (
+        <>
+          <HeroSection plugins={plugins} history={history} onPlayList={onPlayList} onOpenDetail={onOpenDetail} />
+          <MoodRadio plugins={plugins} weather={weather} onPlayList={onPlayList} />
+          <RecommendSection
+            plugins={plugins}
+            onOpenDetail={onOpenDetail}
+            onOpenAll={(tagId) => setSub({ kind: "playlists", tagId })}
+          />
+          <RankSection plugins={plugins} onOpenDetail={onOpenDetail} onPlayList={onPlayList} onOpenAll={() => setSub({ kind: "ranks" })} />
+          <RecentShelf history={history} onPlayItem={onPlayItem} />
+        </>
+      )}
     </div>
   );
 }
@@ -326,7 +350,7 @@ function HeroSection({
       if (!list.length) throw new Error("这里暂时没有可播放的歌");
       onPlayList(list);
     } catch (e) {
-      setErr(errMessage(e));
+      setErr(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -457,7 +481,7 @@ function RecommendSection({
         setTagData(data);
         setTagId((prev) => (prev && data.raws[prev] ? prev : (data.chips[0]?.id ?? "")));
       } catch (e) {
-        if (!cancelled) setTagsError(errMessage(e));
+        if (!cancelled) setTagsError(friendlyError(e));
       }
     })();
     return () => {
@@ -479,7 +503,7 @@ function RecommendSection({
         if (cancelled) return;
         setItems(Array.isArray(res?.data) ? res.data : []);
       } catch (e) {
-        if (!cancelled) setError(errMessage(e));
+        if (!cancelled) setError(friendlyError(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -596,7 +620,7 @@ function AllPlaylistsPage({
         setTagData(data);
         setTagId((prev) => (prev && data.raws[prev] ? prev : (data.chips[0]?.id ?? "")));
       } catch (e) {
-        if (!cancelled) setTagsError(errMessage(e));
+        if (!cancelled) setTagsError(friendlyError(e));
       }
     })();
     return () => {
@@ -623,7 +647,7 @@ function AllPlaylistsPage({
         setIsEnd(res?.isEnd !== false || list.length === 0);
       } catch (e) {
         if (!cancelled) {
-          setError(errMessage(e));
+          setError(friendlyError(e));
           setIsEnd(true);
         }
       } finally {
@@ -655,7 +679,7 @@ function AllPlaylistsPage({
       setPage(next);
       setIsEnd(res?.isEnd !== false || fresh.length === 0);
     } catch (e) {
-      setError(errMessage(e));
+      setError(friendlyError(e));
     } finally {
       setLoading(false);
     }
@@ -786,7 +810,7 @@ function RankCard({
       } catch (e) {
         if (cancelled) return;
         setSongs(null);
-        setError(errMessage(e));
+        setError(friendlyError(e));
       }
     })();
     return () => {
@@ -889,7 +913,7 @@ function RankSection({
       } catch (e) {
         if (!cancelled) {
           setGroups(null);
-          setError(errMessage(e));
+          setError(friendlyError(e));
         }
       }
     })();
@@ -984,7 +1008,7 @@ function AllRanksPage({
       } catch (e) {
         if (!cancelled) {
           setGroups(null);
-          setError(errMessage(e));
+          setError(friendlyError(e));
         }
       }
     })();

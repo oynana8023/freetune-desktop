@@ -78,7 +78,8 @@ function wireAutoUpdater(): void {
   if (wired) return;
   wired = true;
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // 下载完成后不自动安装：必须由用户在设置页点击「重启并安装」走 quitAndInstall，避免退出时静默替换
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on("checking-for-update", () => setStatus({ state: "checking", message: "正在检查更新…" }));
   autoUpdater.on("update-available", (info) => {
     const version = info?.version ?? "";
@@ -161,13 +162,35 @@ async function checkWithoutInstaller(kind: "dev" | "portable"): Promise<UpdaterS
   });
 }
 
+const CHECK_TIMEOUT_MS = 20000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
 export async function checkForUpdates(): Promise<UpdaterStatus> {
   const m = mode();
   if (m !== "installed") return checkWithoutInstaller(m);
   wireAutoUpdater();
   setStatus({ state: "checking", message: "正在检查更新…", percent: undefined });
   try {
-    await autoUpdater.checkForUpdates();
+    await withTimeout(
+      Promise.resolve(autoUpdater.checkForUpdates()),
+      CHECK_TIMEOUT_MS,
+      "检查更新超时，请检查网络后重试"
+    );
   } catch (e) {
     const detail = redactSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200);
     const message = `检查更新失败：${detail}`;

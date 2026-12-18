@@ -36,7 +36,7 @@ export { QUALITY_LABEL, type QualityTier } from "./SongSettings";
 
 export type RepeatMode = "off" | "all" | "one";
 
-interface Props {
+interface TrackProps {
   item: MusicItem | null;
   playing: boolean;
   currentTime: number;
@@ -47,45 +47,60 @@ interface Props {
   favorite: boolean;
   sourceName: string;
   quality?: QualityTier;
-  onPickQuality?: (q: QualityTier) => void;
-  lyricLoading: boolean;
-  lyricError: string | null;
-  lyricLines: LyricLine[];
-  lyricTrans: LyricLine[];
-  lyricOffset?: number;
-  onAdjustLyricOffset?: (delta: number) => void;
-  onResetLyricOffset?: () => void;
-  lyricSize?: number;
-  lyricColor?: string | null;
+  switchingSource?: boolean;
+}
+
+interface LyricProps {
+  loading: boolean;
+  error: string | null;
+  lines: LyricLine[];
+  trans: LyricLine[];
+  offset?: number;
+  onAdjustOffset?: (delta: number) => void;
+  onResetOffset?: () => void;
+  size?: number;
+  color?: string | null;
   onAppearance?: (patch: { lyricSize?: number; lyricColor?: string | null }) => void;
   showTrans?: boolean;
   onToggleTrans?: () => void;
-  sleepRemainingSec?: number;
-  sleepAfterCurrent?: boolean;
-  onSetSleep?: (minutes: number | "after" | null) => void;
   credits?: LyricCredit[];
-  upcoming?: MusicItem[];
-  playlists?: { id: string; name: string }[];
-  hasWallpaper?: boolean;
-  switchingSource?: boolean;
-  lyricSourceName?: string;
-  lyricOverrideActive?: boolean;
-  lyricOptions?: SourceOption[];
-  onSwitchLyric?: (platform: string) => void;
-  lyricSwitching?: boolean;
+  sourceName?: string;
+  overrideActive?: boolean;
+  options?: SourceOption[];
+  onSwitch?: (platform: string) => void;
+  switching?: boolean;
+}
+
+interface PhotoProps {
   photos?: { url: string; label: string }[];
-  photoSourceName?: string;
-  photoOverrideActive?: boolean;
-  photoLoading?: boolean;
-  photoError?: string | null;
-  photoOptions?: SourceOption[];
-  photoCapable?: boolean;
-  photoSwitching?: boolean;
-  onSwitchPhoto?: (platform: string) => void;
+  sourceName?: string;
+  overrideActive?: boolean;
+  loading?: boolean;
+  error?: string | null;
+  options?: SourceOption[];
+  capable?: boolean;
+  switching?: boolean;
+  onSwitch?: (platform: string) => void;
+}
+
+interface UiProps {
   queueOpen: boolean;
   desktopLyricsOpen: boolean;
   commentsOpen: boolean;
   canComment: boolean;
+  hasWallpaper?: boolean;
+  sleepRemainingSec?: number;
+  sleepAfterCurrent?: boolean;
+}
+
+interface StageProps {
+  upcoming?: MusicItem[];
+  playlists?: { id: string; name: string }[];
+}
+
+interface ActionsProps {
+  onPickQuality?: (q: QualityTier) => void;
+  onSetSleep?: (minutes: number | "after" | null) => void;
   onOpenMv?: () => void;
   onClose: () => void;
   onToggle: () => void;
@@ -104,8 +119,18 @@ interface Props {
   onJumpTo?: (item: MusicItem) => void;
 }
 
+export interface NowPlayingProps {
+  track: TrackProps;
+  lyric: LyricProps;
+  photo: PhotoProps;
+  ui: UiProps;
+  stage: StageProps;
+  actions: ActionsProps;
+}
+
 /** L2 全窗播放舞台：左封面信息 / 中大字歌词 / 右「唱片内页」；可切 L2.5 沉浸歌词 */
-export function NowPlaying(props: Props) {
+export function NowPlaying(props: NowPlayingProps) {
+  const { track, lyric, photo, ui, stage, actions } = props;
   const {
     item,
     playing,
@@ -117,45 +142,52 @@ export function NowPlaying(props: Props) {
     favorite,
     sourceName,
     quality,
-    onPickQuality,
-    lyricLoading,
-    lyricError,
-    lyricLines,
-    lyricTrans,
-    lyricOffset = 0,
-    onAdjustLyricOffset,
-    onResetLyricOffset,
-    lyricSize = 28,
-    lyricColor = null,
+    switchingSource = false,
+  } = track;
+  const {
+    loading: lyricLoading,
+    error: lyricError,
+    lines: lyricLines,
+    trans: lyricTrans,
+    offset: lyricOffset = 0,
+    onAdjustOffset: onAdjustLyricOffset,
+    onResetOffset: onResetLyricOffset,
+    size: lyricSize = 28,
+    color: lyricColor = null,
     onAppearance,
     showTrans = true,
     onToggleTrans,
-    sleepRemainingSec = 0,
-    sleepAfterCurrent = false,
-    onSetSleep,
     credits = [],
-    upcoming = [],
-    playlists = [],
-    hasWallpaper = false,
-    switchingSource = false,
-    lyricSourceName = "",
-    lyricOverrideActive = false,
-    lyricOptions = [],
-    onSwitchLyric,
-    lyricSwitching = false,
+    sourceName: lyricSourceName = "",
+    overrideActive: lyricOverrideActive = false,
+    options: lyricOptions = [],
+    onSwitch: onSwitchLyric,
+    switching: lyricSwitching = false,
+  } = lyric;
+  const {
     photos = [],
-    photoSourceName = "",
-    photoOverrideActive = false,
-    photoLoading = false,
-    photoError = null,
-    photoOptions = [],
-    photoCapable = false,
-    photoSwitching = false,
-    onSwitchPhoto,
+    sourceName: photoSourceName = "",
+    overrideActive: photoOverrideActive = false,
+    loading: photoLoading = false,
+    error: photoError = null,
+    options: photoOptions = [],
+    capable: photoCapable = false,
+    switching: photoSwitching = false,
+    onSwitch: onSwitchPhoto,
+  } = photo;
+  const {
     queueOpen,
     desktopLyricsOpen,
     commentsOpen,
     canComment,
+    hasWallpaper = false,
+    sleepRemainingSec = 0,
+    sleepAfterCurrent = false,
+  } = ui;
+  const { upcoming = [], playlists = [] } = stage;
+  const {
+    onPickQuality,
+    onSetSleep,
     onOpenMv,
     onClose,
     onToggle,
@@ -172,7 +204,7 @@ export function NowPlaying(props: Props) {
     onSwitchSource,
     onAddToPlaylist,
     onJumpTo,
-  } = props;
+  } = actions;
 
   const [immersive, setImmersive] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
@@ -439,34 +471,38 @@ export function NowPlaying(props: Props) {
       <header className="stage-head" ref={headRef}>
         <span className="stage-kicker">正在播放</span>
         <div className="stage-head-actions">
-          {item && canComment && (
-            <button
-              type="button"
-              className={`btn-quiet stage-imm-btn${commentsOpen ? " is-on" : ""}`}
-              onClick={onToggleComments}
-              aria-label="评论"
-              aria-pressed={commentsOpen}
-            >
-              <MessageCircle size={14} strokeWidth={1.5} aria-hidden />
-              评论
-            </button>
+          {!immersive && (
+            <>
+              {item && canComment && (
+                <button
+                  type="button"
+                  className={`btn-quiet stage-imm-btn${commentsOpen ? " is-on" : ""}`}
+                  onClick={onToggleComments}
+                  aria-label="评论"
+                  aria-pressed={commentsOpen}
+                >
+                  <MessageCircle size={14} strokeWidth={1.5} aria-hidden />
+                  评论
+                </button>
+              )}
+              {item && onOpenMv && (
+                <button type="button" className="btn-quiet stage-imm-btn" onClick={onOpenMv} aria-label="播放 MV">
+                  <Clapperboard size={14} strokeWidth={1.5} aria-hidden />
+                  MV
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn-quiet stage-imm-btn${desktopLyricsOpen ? " is-on" : ""}`}
+                onClick={onToggleDesktopLyrics}
+                aria-label="桌面歌词"
+                aria-pressed={desktopLyricsOpen}
+              >
+                <PictureInPicture2 size={14} strokeWidth={1.5} aria-hidden />
+                桌面歌词
+              </button>
+            </>
           )}
-          {item && onOpenMv && (
-            <button type="button" className="btn-quiet stage-imm-btn" onClick={onOpenMv} aria-label="播放 MV">
-              <Clapperboard size={14} strokeWidth={1.5} aria-hidden />
-              MV
-            </button>
-          )}
-          <button
-            type="button"
-            className={`btn-quiet stage-imm-btn${desktopLyricsOpen ? " is-on" : ""}`}
-            onClick={onToggleDesktopLyrics}
-            aria-label="桌面歌词"
-            aria-pressed={desktopLyricsOpen}
-          >
-            <PictureInPicture2 size={14} strokeWidth={1.5} aria-hidden />
-            桌面歌词
-          </button>
           {immersive && <SongSettings variant="stage" placement="down" {...songSettingsProps} />}
           {immersive ? (
             <button

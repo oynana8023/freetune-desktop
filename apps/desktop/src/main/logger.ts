@@ -1,6 +1,7 @@
 import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import { redactSecrets, redactValue } from "../shared/redact";
 
 /* 结构化 JSONL 日志：单文件超过 2MB 轮转，保留最近 3 份历史 */
 
@@ -79,10 +80,14 @@ export function initLogger(): void {
 }
 
 export function log(scope: string, msg: string, extra?: unknown): void {
-  const line = JSON.stringify({ t: new Date().toISOString(), scope, msg, ...(extra === undefined ? {} : { extra }) });
+  // 写入前统一脱敏：凭据/令牌（cookie、token、MUSIC_U、Authorization、uin=…）不落盘明文
+  const safeMsg = redactSecrets(String(msg));
+  const safeExtra = extra === undefined ? undefined : redactValue(extra);
+  const raw = JSON.stringify({ t: new Date().toISOString(), scope, msg: safeMsg, ...(safeExtra === undefined ? {} : { extra: safeExtra }) });
+  const line = redactSecrets(raw);
   const text = `${line}\n`;
   stream?.write(text);
-  console.log(`[${scope}] ${msg}`);
+  console.log(`[${scope}] ${safeMsg}`);
   bytes += Buffer.byteLength(text, "utf8");
   if (bytes > MAX_BYTES) rotate();
 }

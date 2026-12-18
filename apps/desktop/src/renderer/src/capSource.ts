@@ -1,5 +1,6 @@
 import type { MusicItem, PluginMeta } from "../../shared/types";
 import { unwrap } from "./api";
+import { normText } from "./normalize";
 
 export type Cap = "lyric" | "comment" | "mv" | "photo";
 
@@ -21,11 +22,6 @@ export interface SourceOption {
   name: string;
 }
 
-const norm = (s: unknown) =>
-  String(s ?? "")
-    .toLowerCase()
-    .replace(/[\s\-_·.,，。!！?？'"“”‘’()（）[\]【】]/g, "");
-
 export function capKey(item: Pick<MusicItem, "platform" | "id">, cap: Cap): string {
   return `${item.platform}:${item.id}:${cap}`;
 }
@@ -46,15 +42,15 @@ export function capOptions(plugins: PluginMeta[], cap: Cap, exclude: string[] = 
 }
 
 function scoreMusic(base: MusicItem, cand: MusicItem): number {
-  const wt = norm(base.title);
-  const ct = norm(cand.title);
+  const wt = normText(base.title);
+  const ct = normText(cand.title);
   if (!wt || !ct) return 0;
   let score = 0;
   if (wt === ct) score += 100;
   else if (ct.includes(wt) || wt.includes(ct)) score += 60;
   else return 0;
-  const wa = norm(base.artist);
-  const ca = norm(cand.artist);
+  const wa = normText(base.artist);
+  const ca = normText(cand.artist);
   if (wa && ca) {
     if (wa === ca) score += 30;
     else if (ca.includes(wa) || wa.includes(ca)) score += 15;
@@ -87,11 +83,11 @@ export async function matchOnPlatform(platform: string, item: MusicItem, cap: Ca
     if (!artist) return null;
     const res = unwrap(await window.freetune.plugins.search(platform, artist, 1, "artist"));
     const list = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
-    const want = norm(artist);
+    const want = normText(artist);
     const hit =
-      list.find((x) => norm(x.title ?? x.name) === want) ??
+      list.find((x) => normText(x.title ?? x.name) === want) ??
       list.find((x) => {
-        const t = norm(x.title ?? x.name);
+        const t = normText(x.title ?? x.name);
         return t && (t.includes(want) || want.includes(t));
       });
     return asMusicItem(hit, platform, { ...item, title: artist, artist: "" });

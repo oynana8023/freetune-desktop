@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import type { MvItem } from "../../../shared/types";
-import { ApiError, errMessage, unwrap } from "../api";
+import { ApiError, unwrap } from "../api";
+import { friendlyError } from "../format";
 import { fmtTime } from "../format";
 import { cacheAudioUrl } from "../media";
 import type { MvRequest } from "../normalize";
@@ -90,7 +91,10 @@ export function MvTheater({
         setStep("ready");
       } catch (e) {
         if (cancelled) return;
-        setError({ code: e instanceof ApiError ? e.code : "PLUGIN_ERROR", message: errMessage(e) });
+        setError({
+          code: e instanceof ApiError ? e.code : "PLUGIN_ERROR",
+          message: friendlyError(e, "MV 加载失败，请稍后重试"),
+        });
         setStep("error");
       }
     })();

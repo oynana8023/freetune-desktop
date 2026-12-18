@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, MessageCircle, User, X } from "lucide-react";
 import type { MusicComment, MusicItem } from "../../../shared/types";
-import { ApiError, errMessage, unwrap } from "../api";
+import { ApiError, unwrap } from "../api";
+import { friendlyError } from "../format";
 import { fmtCount, fmtCommentDate } from "../format";
 import { coverSrc } from "../media";
 import type { SourceOption } from "../capSource";
@@ -81,7 +82,7 @@ export function CommentsDrawer({
         setIsEnd(res?.isEnd !== false);
       } catch (e) {
         if (token !== seqRef.current) return;
-        setError(errMessage(e));
+        setError(friendlyError(e, "评论加载失败，请稍后重试"));
         setErrorCode(e instanceof ApiError ? e.code : null);
       } finally {
         if (token === seqRef.current) setLoading(false);
@@ -121,7 +122,7 @@ export function CommentsDrawer({
       setIsEnd(res?.isEnd !== false || more.length === 0);
     } catch (e) {
       if (token !== seqRef.current) return;
-      setError(errMessage(e));
+      setError(friendlyError(e, "评论加载失败，请稍后重试"));
       setErrorCode(e instanceof ApiError ? e.code : null);
     } finally {
       setLoadingMore(false);

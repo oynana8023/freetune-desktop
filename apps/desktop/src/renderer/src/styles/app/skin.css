@@ -1,0 +1,750 @@
+/* ---------- 侧栏底部入口 ---------- */
+
+.side-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+/* ---------- 皮肤包生效（data-* 由 App 根节点给出） ---------- */
+
+.skin-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.app[data-motion="subtle"] .skin-wallpaper {
+  animation: wallpaper-drift 24s ease-in-out infinite alternate;
+}
+
+.app[data-cover-shape="circle"] .stage-cover {
+  border-radius: 50%;
+}
+
+.app[data-vinyl-spin="on"] .stage-cover.is-playing img {
+  animation: vinyl-spin 18s linear infinite;
+}
+
+.app[data-lyrics-align="left"] .stage.is-immersive .stage-line {
+  text-align: left;
+}
+
+.app[data-lyrics-highlight="plain"] .stage-line.is-current .stage-line-text {
+  background-image: none;
+  color: var(--lyric-color, var(--accent-text));
+  -webkit-text-fill-color: var(--lyric-color, var(--accent-text));
+}
+
+.app[data-progress-style="bar"] .stage-progress-row .seek {
+  --seek-h: 6px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.stage-imm-btn.is-on {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wallpaper-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.035);
+  }
+}
+
+/* ---------- 外观页（皮肤包） ---------- */
+
+.appearance-lead {
+  margin: -8px 0 24px;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.skin-current {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px;
+  margin-bottom: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.skin-preview {
+  flex: none;
+  width: 148px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.skin-preview-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 88px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid;
+}
+
+.skin-preview-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.skin-preview-line {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.skin-preview-line.is-short {
+  width: 56%;
+}
+
+.skin-current-meta {
+  min-width: 0;
+}
+
+.skin-current-label {
+  margin: 0 0 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.skin-current-name {
+  margin: 0 0 4px;
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.skin-current-sub {
+  margin: 0 0 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.skin-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.skin-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.skin-swatch-chip {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+}
+
+.skin-section {
+  margin-bottom: 28px;
+}
+
+.skin-section-title {
+  margin: 0 0 12px;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-instant) var(--ease);
+}
+
+.skin-card:hover {
+  border-color: var(--border-strong);
+}
+
+.skin-card.is-active {
+  border-color: var(--accent);
+}
+
+.skin-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.skin-card-cover {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  overflow: hidden;
+}
+
+.skin-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.skin-card-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.skin-card-name {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skin-card-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skin-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.skin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.skin-act {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+
+.skin-act.is-danger,
+.skin-act.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.skin-import {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  transition:
+    border-color var(--dur-instant) var(--ease),
+    background var(--dur-instant) var(--ease);
+}
+
+.skin-import.is-dragging {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.skin-import .skin-section-title {
+  margin-bottom: 4px;
+}
+
+.skin-import-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ============================================================
+   P2 全能：发现页推荐/榜单、详情页、评论、MV 剧场、导入、登录、插件中心
+   ============================================================ */
+
+/* ---------- 封面卡片（专辑/歌单/榜单/歌手/MV） ---------- */
+
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 20px 16px;
+  margin-top: 8px;
+}
+
+.media-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: left;
+  border-radius: var(--radius-md);
+}
+
+.media-card-cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  overflow: hidden;
+}
+
+.media-card-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-base) var(--ease);
+}
+
+.media-card:hover .media-card-cover img {
+  transform: scale(1.03);
+}
+
+.media-card:active .media-card-cover {
+  transform: scale(0.985);
+}
+
+.media-card-cover,
+.media-card-title,
+.media-card-meta {
+  transition: transform var(--dur-instant) var(--ease);
+}
+
+.media-card-title {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.media-card:hover .media-card-title {
+  color: var(--accent-text);
+}
+
+.media-card-meta {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-card-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(24, 36, 32, 0.6);
+  color: #ffffff;
+}
+
+.media-card-dur {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(24, 36, 32, 0.72);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ---------- 发现页：快捷入口 + 推荐 + 榜单 ---------- */
+
+.discover-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.discover-import {
+  height: 32px;
+  padding: 0 10px 0 6px;
+  font-size: var(--fs-sm);
+}
+
+.discover-quick-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.discover-sec {
+  margin-top: 36px;
+}
+
+.discover-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.discover-sec-head .section-title {
+  margin: 0;
+}
+
+.discover-sec-tag {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.discover-sec-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.discover-sec-state[role="alert"] span {
+  color: var(--danger);
+}
+
+.discover-sec-state .btn-quiet {
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.discover-sec-state > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.discover-sec-state .btn-primary,
+.free-state .btn-primary {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+}
+
+.discover-sub {
+  margin: 20px 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.rank-group:first-of-type .discover-sub {
+  margin-top: 12px;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.tag-chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  transition:
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease),
+    border-color var(--dur-instant) var(--ease);
+}
+
+.tag-chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.tag-chip.is-active {
+  background: var(--accent-tint);
+  border-color: transparent;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* ---------- 列表补充：MV 徽标、歌词命中、加载更多、状态操作 ---------- */
+
+.song-match {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-mv {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.song-mv-btn {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--text-secondary);
+  transition:
+    background var(--dur-instant) var(--ease),
+    color var(--dur-instant) var(--ease),
+    border-color var(--dur-instant) var(--ease);
+}
+
+.song-mv-btn:hover {
+  background: var(--accent-tint);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+.sec-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.sec-more .btn-quiet {
+  height: 34px;
+  font-size: var(--fs-sm);
+}
+
+.state-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.state-actions .btn-quiet {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+/* ---------- 详情页（L2：歌单 / 专辑 / 榜单 / 歌手） ---------- */
+
+.detail-page {
+  max-width: 1080px;
+  margin: 0;
+}
+
+.detail-back {
+  height: 32px;
+  padding: 0 10px 0 4px;
+  margin-left: -4px;
+  font-size: var(--fs-sm);
+  gap: 4px;
+}
+
+.detail-hero {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.detail-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  height: 168px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+
+.detail-cover.is-artist {
+  border-radius: 50%;
+}
+
+.detail-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.detail-kicker {
+  margin: 0;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.detail-title {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.detail-sub {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.detail-desc {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.detail-count {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.detail-tabs {
+  width: fit-content;
+  margin: 24px 0 12px;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.photo-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.photo-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+}
+
+.photo-card figcaption {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

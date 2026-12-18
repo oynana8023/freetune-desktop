@@ -5,6 +5,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { log } from "./logger";
 import { getLibrary, getLocalCoverDir, LOCAL_AUDIO_EXTS } from "./library";
+import { assertPublicRemote, fetchPublicRemote, RemoteAccessError } from "./remoteGuard";
 
 type ResponseBody = ConstructorParameters<typeof Response>[0];
 
@@ -163,6 +164,11 @@ function handleLocal(req: Request): Response {
   return serveFile(p, AUDIO_MIME[ext] || "application/octet-stream", req.headers.get("range"));
 }
 
+function remoteErrorResponse(e: unknown): Response {
+  if (e instanceof RemoteAccessError) return new Response(e.publicMessage, { status: e.status });
+  return new Response("upstream unreachable", { status: 502 });
+}
+
 async function handleAudio(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const remote = url.searchParams.get("u") ?? "";
@@ -178,14 +184,19 @@ async function handleAudio(req: Request): Promise<Response> {
     const ct = readMeta(metaFile)?.contentType || AUDIO_MIME[ext] || "application/octet-stream";
     return serveFile(file, ct, rangeHeader);
   }
+  try {
+    await assertPublicRemote(remote);
+  } catch (e) {
+    return remoteErrorResponse(e);
+  }
 
   const headers: Record<string, string> = {};
   if (rangeHeader) headers.Range = rangeHeader;
   let res: Response;
   try {
-    res = await fetch(remote, { headers, signal: AbortSignal.timeout(30000) });
-  } catch {
-    return new Response("upstream unreachable", { status: 502 });
+    res = await fetchPublicRemote(remote, { headers, timeoutMs: 30000 });
+  } catch (e) {
+    return remoteErrorResponse(e);
   }
   if (res.status === 416) {
     return new Response(null, { status: 416, headers: { "Content-Range": res.headers.get("content-range") ?? "bytes */*" } });
@@ -274,28 +285,38 @@ async function handleAudio(req: Request): Promise<Response> {
   return new Response(stream as unknown as ResponseBody, { status: 200, headers: h });
 }
 
-const inflightCover = new Map<string, Promise<boolean>>();
+type CoverResult = { ok: true } | { ok: false; error?: RemoteAccessError };
 
-async function downloadCover(remote: string, file: string, metaFile: string, dir: string, ctGuess: string): Promise<boolean> {
+const inflightCover = new Map<string, Promise<CoverResult>>();
+
+async function downloadCover(remote: string, file: string, metaFile: string, dir: string, ctGuess: string): Promise<CoverResult> {
   try {
     fs.mkdirSync(dir, { recursive: true });
-    const res = await fetch(remote, {
+    const res = await fetchPublicRemote(remote, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" },
-      signal: AbortSignal.timeout(15000),
+      timeoutMs: 15000,
     });
-    if (!res.ok) return false;
+    if (!res.ok) return { ok: false };
     const ct = res.headers.get("content-type") || ctGuess;
-    if (!/^image\//i.test(ct)) return false;
+    if (!/^image\//i.test(ct)) {
+      try {
+        await res.body?.cancel();
+      } catch {
+        // 忽略释放失败
+      }
+      return { ok: false };
+    }
     const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length || buf.length > MAX_COVER_BYTES) return false;
+    if (!buf.length || buf.length > MAX_COVER_BYTES) return { ok: false };
     const tmp = `${file}.${process.pid}.${Date.now()}.part`;
     fs.writeFileSync(tmp, buf);
     fs.renameSync(tmp, file);
     fs.writeFileSync(metaFile, JSON.stringify({ contentType: ct }), "utf8");
     pruneDir(dir, COVER_CAP);
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof RemoteAccessError) return { ok: false, error: e };
+    return { ok: false };
   }
 }
 
@@ -326,14 +347,22 @@ async function handleCover(req: Request): Promise<Response> {
     const ct = readMeta(metaFile)?.contentType || COVER_MIME[ext] || "application/octet-stream";
     return serveFile(file, ct, null);
   }
+  try {
+    await assertPublicRemote(remote);
+  } catch (e) {
+    return remoteErrorResponse(e);
+  }
   let pending = inflightCover.get(key);
   if (!pending) {
     pending = downloadCover(remote, file, metaFile, dir, COVER_MIME[ext] || "application/octet-stream");
     inflightCover.set(key, pending);
     void pending.finally(() => inflightCover.delete(key));
   }
-  const ok = await pending;
-  if (!ok) return new Response("cover unavailable", { status: 502 });
+  const result = await pending;
+  if (!result.ok) {
+    if (result.error) return remoteErrorResponse(result.error);
+    return new Response("cover unavailable", { status: 502 });
+  }
   const ct = readMeta(metaFile)?.contentType || COVER_MIME[ext] || "application/octet-stream";
   return serveFile(file, ct, null);
 }

@@ -161,7 +161,17 @@ try {
   }));
   log("http dialog |", JSON.stringify(subDialog));
   expect(subDialog.count === 1 && subDialog.name === "HTTP 音源" && subDialog.checked === true, "订阅地址解析出可导入音源并默认勾选");
-  await win.click('.pc-dialog-foot .btn-primary');
+  await win.click('.pc-dialog-foot .btn-primary:has-text("导入所选")');
+  const confirmView = await win.evaluate(() => ({
+    text: (document.querySelector(".pc-dialog")?.textContent || "").replace(/\s+/g, " ").trim(),
+    confirmBtn: (document.querySelector(".pc-dialog-foot .btn-primary")?.textContent || "").trim(),
+  }));
+  log("confirm dialog |", JSON.stringify(confirmView));
+  expect(
+    confirmView.text.includes(`127.0.0.1:${mockPort}`) && confirmView.text.includes("HTTP 音源") && confirmView.confirmBtn.includes("确认安装"),
+    "安装前确认步骤展示来源 host 与待安装插件"
+  );
+  await win.click('.pc-dialog-foot .btn-primary:has-text("确认安装")');
   await win.waitForSelector('.pc-card:has-text("HTTP 音源")', { timeout: 15000 });
   const httpCard = await win.evaluate(() => {
     const card = [...document.querySelectorAll(".pc-card")].find((el) => (el.textContent || "").includes("HTTP 音源"));

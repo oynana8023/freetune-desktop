@@ -231,6 +231,14 @@ try {
   await win.click('.side-item:has-text("设置")');
   await win.waitForSelector(".settings-page", { timeout: 8000 });
   await win.waitForSelector('.settings-row:has-text("媒体缓存")', { timeout: 8000 });
+  await win.waitForFunction(
+    () => {
+      const row = [...document.querySelectorAll(".settings-row")].find((el) => (el.textContent || "").includes("媒体缓存"));
+      return /音频 \d+(\.\d+)? MB · 封面 \d+(\.\d+)? MB/.test(row?.querySelector(".settings-row-desc")?.textContent || "");
+    },
+    null,
+    { timeout: 8000 }
+  );
   const beforeCache = await win.evaluate(() => {
     const row = [...document.querySelectorAll(".settings-row")].find((el) => (el.textContent || "").includes("媒体缓存"));
     return {

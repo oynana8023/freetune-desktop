@@ -141,7 +141,11 @@ try {
   await win.waitForSelector(".search-page .search-bar", { timeout: 5000 });
   await win.waitForTimeout(500);
   const tabs0 = (await win.locator(".search-tabs .lib-tab").allInnerTexts()).map(clean);
-  log("E search tabs (default):", tabs0.join(" / "), "| source:", await win.locator(".search-source").inputValue());
+  const defaultSource = await win.locator(".search-source").inputValue();
+  log("E search tabs (default):", tabs0.join(" / "), "| source:", defaultSource);
+  // 默认「全部音源」仅支持单曲聚合；歌词/歌单/歌手等类型搜索需切到指定音源
+  await win.selectOption(".search-source", "ne-source");
+  await win.waitForTimeout(400);
   await win.fill(".search-bar input", "晴天");
   await win.press(".search-bar input", "Enter");
   await win.waitForFunction(() => {

@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState, type ComponentType } from "reac
 import { CloudRain, Coffee, Disc3, Flame, Heart, Moon, RefreshCw, Smile, Target } from "lucide-react";
 import type { MusicItem, PluginMeta, WeatherNow } from "../../../shared/types";
 import { weatherGroupOf, rainyFirst } from "../../../shared/greeting";
-import { errMessage, unwrap } from "../api";
+import { unwrap } from "../api";
+import { friendlyError } from "../format";
 import { sortByPreferred } from "../normalize";
 
 const MAX_TRACKS = 30;
@@ -140,7 +141,7 @@ export function MoodRadio({ plugins, weather, onPlayList }: Props) {
       settled.forEach((r, i) => {
         const { pi, qi } = jobs[i];
         if (r.status === "rejected") {
-          if (!firstErr) firstErr = errMessage(r.reason);
+          if (!firstErr) firstErr = friendlyError(r.reason, "推荐加载失败，请稍后重试");
           return;
         }
         anyOk = true;

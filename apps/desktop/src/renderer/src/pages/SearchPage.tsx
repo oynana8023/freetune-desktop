@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Search } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
-import { ApiError, errMessage, unwrap } from "../api";
+import { ApiError, unwrap } from "../api";
+import { friendlyError } from "../format";
 import { SongRow } from "../components/SongRow";
 import { MediaCard } from "../components/MediaCard";
 import {
@@ -11,12 +12,12 @@ import {
   platformOf,
   SEARCH_TYPE_LABELS,
   sortByPreferred,
+  sourceTagLabel,
   type DetailTarget,
   type MvRequest,
 } from "../normalize";
 
 const HISTORY_KEY = "ft.searchHistory";
-const SOURCE_KEY = "ft.searchSource";
 const MAX_HISTORY = 8;
 const ALL_SOURCES = "__all__";
 const HOT_KEYWORDS = ["晴天", "周杰伦", "林俊杰", "陈奕迅", "稻香", "夜曲", "起风了", "孤勇者"];
@@ -40,14 +41,6 @@ function rememberSearch(text: string): string[] {
   return next;
 }
 
-function readSourcePref(): string {
-  try {
-    return window.localStorage.getItem(SOURCE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 function resultListOf(res: unknown): MusicItem[] {
   if (Array.isArray(res)) return res as MusicItem[];
   const data = (res as { data?: MusicItem[] } | null | undefined)?.data;
@@ -55,7 +48,7 @@ function resultListOf(res: unknown): MusicItem[] {
 }
 
 function errorInfo(e: unknown): { message: string; code: string | null } {
-  return { message: errMessage(e), code: e instanceof ApiError ? e.code : null };
+  return { message: friendlyError(e, "搜索失败，请稍后重试"), code: e instanceof ApiError ? e.code : null };
 }
 
 interface PartialError {
@@ -65,6 +58,7 @@ interface PartialError {
 
 interface Props {
   plugins: PluginMeta[];
+  pluginsLoaded?: boolean;
   initialQuery: string;
   /** 每次自增时聚焦并选中搜索框（Ctrl+F / 快捷键） */
   focusTick?: number;
@@ -75,12 +69,15 @@ interface Props {
   onOpenDetail: (d: DetailTarget) => void;
   onOpenMv: (req: MvRequest) => void;
   onNeedLogin: (platform: string) => void;
+  /** 空壳状态跳转插件中心 */
+  onGoPlugins?: () => void;
   /** 该曲是否有可用 MV，用于决定是否显示行尾 MV 徽标 */
   canMv?: (item: MusicItem) => boolean;
 }
 
 export function SearchPage({
   plugins,
+  pluginsLoaded = true,
   initialQuery,
   focusTick = 0,
   activeItemId,
@@ -90,10 +87,11 @@ export function SearchPage({
   onOpenDetail,
   onOpenMv,
   onNeedLogin,
+  onGoPlugins,
   canMv,
 }: Props) {
   const searchPlugins = useMemo(() => plugins.filter((p) => p.capabilities.includes("search")), [plugins]);
-  const [platform, setPlatformState] = useState<string>(readSourcePref);
+  const [platform, setPlatformState] = useState<string>(ALL_SOURCES);
   const [type, setType] = useState("music");
   const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<MusicItem[] | null>(null);
@@ -120,14 +118,9 @@ export function SearchPage({
 
   const changePlatform = useCallback((next: string) => {
     setPlatformState(next);
-    try {
-      if (next) window.localStorage.setItem(SOURCE_KEY, next);
-    } catch {
-      // 存储不可用时仅本次会话生效
-    }
   }, []);
 
-  // 校验持久化的音源：插件缺失或不足两个时回落到默认源
+  // 新会话默认「全部音源」；插件不足两个或当前单源缺失时回落到默认源
   useEffect(() => {
     if (!defaultPlatform) return;
     if (platform === ALL_SOURCES) {
@@ -135,7 +128,11 @@ export function SearchPage({
       changePlatform(defaultPlatform);
       return;
     }
-    if (!platform || !searchPlugins.some((p) => p.platform === platform)) changePlatform(defaultPlatform);
+    if (!platform) {
+      changePlatform(searchPlugins.length > 1 ? ALL_SOURCES : defaultPlatform);
+      return;
+    }
+    if (!searchPlugins.some((p) => p.platform === platform)) changePlatform(defaultPlatform);
   }, [platform, defaultPlatform, searchPlugins, changePlatform]);
 
   useEffect(() => {
@@ -170,7 +167,7 @@ export function SearchPage({
   const runSearch = useCallback(
     async (query: string, plt: string, kind: string, pageNo = 1, append = false) => {
       const text = query.trim();
-      if (!text || !plt) return;
+      if (!text || !plt || searchPlugins.length === 0) return;
       const token = ++seqRef.current;
       searchedRef.current = { query: text, plt, kind };
       setSearchHistory(rememberSearch(text));
@@ -249,11 +246,11 @@ export function SearchPage({
       } catch (e) {
         if (token !== seqRef.current) return;
         if (append) {
-          setMoreError(errMessage(e));
+          setMoreError(friendlyError(e, "加载更多失败，请稍后重试"));
         } else {
           setResults(null);
           setPartialErrors([]);
-          setError(errMessage(e));
+          setError(friendlyError(e, "搜索失败，请稍后重试"));
           setErrorCode(e instanceof ApiError ? e.code : null);
           setErrorPlatform(plt === ALL_SOURCES ? "" : plt);
         }
@@ -275,18 +272,18 @@ export function SearchPage({
 
   useEffect(() => {
     const text = initialQuery.trim();
-    if (!text || !platform) return;
+    if (!text || !platform || searchPlugins.length === 0) return;
     const key = `${platform}|${text}|${runKind}`;
     if (lastRunRef.current === key) return;
     lastRunRef.current = key;
     setQ(text);
     void runSearch(text, platform, runKind);
-  }, [initialQuery, platform, runKind, runSearch]);
+  }, [initialQuery, platform, runKind, runSearch, searchPlugins.length]);
 
   // 类型/音源切换后，已有查询词时自动重搜
   useEffect(() => {
     const text = q.trim();
-    if (!text || !platform || (!results && !error)) return;
+    if (!text || !platform || searchPlugins.length === 0 || (!results && !error)) return;
     const key = `${platform}|${text}|${runKind}`;
     if (lastRunRef.current === key) return;
     lastRunRef.current = key;
@@ -297,7 +294,7 @@ export function SearchPage({
   // 输入防抖：停止输入约 450ms 后自动搜索；回车/切换类型/点历史会立即执行并置 lastRunRef，定时器自然跳过
   useEffect(() => {
     const text = q.trim();
-    if (!text || !platform) return;
+    if (!text || !platform || searchPlugins.length === 0) return;
     const key = `${platform}|${text}|${runKind}`;
     if (lastRunRef.current === key) return;
     const timer = window.setTimeout(() => {
@@ -306,11 +303,11 @@ export function SearchPage({
       void runSearch(text, platform, runKind);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [q, platform, runKind, runSearch]);
+  }, [q, platform, runKind, runSearch, searchPlugins.length]);
 
   const runQuery = (text: string) => {
     const value = text.trim();
-    if (!value || !platform) return;
+    if (!value || !platform || searchPlugins.length === 0) return;
     setQ(value);
     lastRunRef.current = `${platform}|${value}|${runKind}`;
     void runSearch(value, platform, runKind);
@@ -333,6 +330,8 @@ export function SearchPage({
   };
 
   const keyword = q.trim();
+  const noPlugins = searchPlugins.length === 0;
+  const showShell = noPlugins && pluginsLoaded;
   const needsLogin = Boolean(errorCode && errorCode.startsWith("AUTH_"));
   const unit = SEARCH_TYPE_LABELS[runKind] ?? "单曲";
   const filteredResults = useMemo(() => {
@@ -373,27 +372,29 @@ export function SearchPage({
             ))}
           </select>
         )}
-        <button type="submit" className="btn-primary" disabled={loading || !keyword || !platform}>
+        <button type="submit" className="btn-primary" disabled={loading || !keyword || noPlugins}>
           {loading ? "搜索中" : "搜索"}
         </button>
       </form>
 
-      <div className="lib-tabs search-tabs" role="tablist" aria-label="搜索类型">
-        {types.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={runKind === t}
-            className={`lib-tab${runKind === t ? " is-active" : ""}`}
-            onClick={() => setType(t)}
-          >
-            {SEARCH_TYPE_LABELS[t]}
-          </button>
-        ))}
-      </div>
+      {!noPlugins && (
+        <div className="lib-tabs search-tabs" role="tablist" aria-label="搜索类型">
+          {types.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={runKind === t}
+              className={`lib-tab${runKind === t ? " is-active" : ""}`}
+              onClick={() => setType(t)}
+            >
+              {SEARCH_TYPE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {runKind === "music" && (
+      {!noPlugins && runKind === "music" && (
         <div className="search-options">
           <label className="search-free-toggle">
             <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} />
@@ -402,6 +403,25 @@ export function SearchPage({
           <span className="search-hidden-hint num" role="status">
             {hiddenCount > 0 ? `已隐藏 ${hiddenCount} 首付费/会员曲` : ""}
           </span>
+        </div>
+      )}
+
+      {noPlugins && !pluginsLoaded && !loading && (
+        <div className="search-state" role="status">
+          <p>正在连接音源…</p>
+        </div>
+      )}
+
+      {showShell && !loading && (
+        <div className="search-state">
+          <p>当前还没有可用音源，需要订阅或安装音源插件后才能搜索和播放。</p>
+          {onGoPlugins && (
+            <div className="state-actions">
+              <button type="button" className="btn-primary" onClick={onGoPlugins}>
+                去插件中心
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -436,7 +456,7 @@ export function SearchPage({
         </div>
       )}
 
-      {!loading && !error && results === null && (
+      {!loading && !error && results === null && !noPlugins && (
         <div className="search-state">
           <p>输入歌名或歌手，按回车就开始找。</p>
           {searchHistory.length > 0 ? (
@@ -507,6 +527,7 @@ export function SearchPage({
                     active={item.id === activeItemId}
                     favorite={favoriteKeys.has(`${item.platform}:${item.id}`)}
                     matchText={runKind === "lyric" ? String(item.lyricMatch ?? "") : undefined}
+                    sourceTag={aggregate && runKind === "music" ? sourceTagLabel(itemPlatform, plugins) : undefined}
                     onOpenMv={showMv ? () => onOpenMv({ platform: itemPlatform, item }) : undefined}
                     onPlay={() => onPlay(item, filteredResults)}
                     onToggleFavorite={() => onToggleFavorite(item)}

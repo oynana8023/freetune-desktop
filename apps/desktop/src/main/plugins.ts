@@ -10,7 +10,7 @@ import {
 } from "@freetune/hub";
 import { log } from "./logger";
 import { getCredential } from "./credentials";
-import { resolveSubscriptionSource } from "../shared/subscriptionSource";
+import { isAllowedSourceUrl, isAllowedSubscriptionRedirect, resolveSubscriptionSource } from "../shared/subscriptionSource";
 import type { PluginInspect } from "./pluginManager";
 import type { InstalledPlugin, PluginMeta, PluginSync, SubscriptionPackage } from "../shared/types";
 
@@ -52,9 +52,13 @@ type PluginLoader = (
 
 const SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
 const SAFE_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}\.js$/;
+const SHA256_RE = /^[a-f0-9]{64}$/i;
+const MAX_FETCH_REDIRECTS = 3;
 
 let cache: PluginSync | null = null;
-let inflight: Promise<PluginSync> | null = null;
+let inflight: { gen: number; promise: Promise<PluginSync> } | null = null;
+let syncGen = 0;
+let syncQueue: Promise<unknown> = Promise.resolve();
 let updateHints = new Map<string, string>();
 
 function pluginsDir(): string {
@@ -68,13 +72,43 @@ function storeFile(): string {
 }
 
 async function fetchText(url: string, timeoutMs = 20000): Promise<string> {
-  const res = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { "User-Agent": "FreeTune-Desktop/0.1" },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.text();
+  if (!isAllowedSourceUrl(url)) {
+    throw new Error("订阅源地址必须使用 https://（仅本地测试地址允许 http://localhost / http://127.0.0.1）");
+  }
+  const deadline = Date.now() + timeoutMs;
+  let current = url;
+  for (let hop = 0; ; hop += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error("请求订阅源超时");
+    const res = await fetch(current, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(remaining),
+      headers: { "User-Agent": "FreeTune-Desktop/0.1" },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      try {
+        await res.body?.cancel();
+      } catch {
+        // 忽略释放失败
+      }
+      if (!loc) throw new Error(`HTTP ${res.status}`);
+      if (hop >= MAX_FETCH_REDIRECTS) throw new Error("订阅源重定向次数过多");
+      let next: string;
+      try {
+        next = new URL(loc, current).toString();
+      } catch {
+        throw new Error("订阅源重定向地址不合法");
+      }
+      if (!isAllowedSubscriptionRedirect(current, next)) {
+        throw new Error("订阅源重定向到不允许的来源，已拒绝");
+      }
+      current = next;
+      continue;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  }
 }
 
 const sha256 = (text: string): string => crypto.createHash("sha256").update(text, "utf8").digest("hex");
@@ -166,16 +200,32 @@ function writeStore(store: InstalledStore): void {
   fs.renameSync(tmp, file);
 }
 
-async function ensurePluginFile(pkg: ManifestPkg, manifestUrl: string): Promise<string> {
+async function ensurePluginFile(
+  pkg: ManifestPkg,
+  manifestUrl: string,
+  onStep?: (step: "download" | "verify") => void
+): Promise<string> {
   if (!SAFE_FILE_RE.test(pkg.file)) throw new Error("插件文件名不合法");
+  const expected = typeof pkg.sha256 === "string" ? pkg.sha256.trim().toLowerCase() : "";
   const filePath = path.join(pluginsDir(), pkg.file);
+  if (!SHA256_RE.test(expected)) {
+    // 兼容旧版已安装的本地缓存（旧清单无 sha256）：已有文件允许继续加载，但不允许无校验下载
+    if (fs.existsSync(filePath)) {
+      log("plugins", `${pkg.file} 为旧版缓存（清单无 sha256），跳过校验加载`);
+      return fs.readFileSync(filePath, "utf8");
+    }
+    throw new Error(`${pkg.name || pkg.platform} 缺少合法的 sha256 校验值，已拒绝安装`);
+  }
   if (fs.existsSync(filePath)) {
+    onStep?.("verify");
     const cached = fs.readFileSync(filePath, "utf8");
-    if (!pkg.sha256 || sha256(cached) === pkg.sha256) return cached;
+    if (sha256(cached) === expected) return cached;
     log("plugins", `${pkg.file} 校验不过，重新下载`);
   }
+  onStep?.("download");
   const text = await fetchText(baseUrlOf(manifestUrl) + encodeURIComponent(pkg.file));
-  if (pkg.sha256 && sha256(text) !== pkg.sha256) throw new Error(`${pkg.file} sha256 不匹配`);
+  onStep?.("verify");
+  if (sha256(text) !== expected) throw new Error(`${pkg.file} sha256 不匹配，已拒绝安装`);
   fs.writeFileSync(filePath, text, "utf8");
   log("plugins", `已下载 ${pkg.file}`);
   return text;
@@ -194,12 +244,10 @@ function listInstalledFrom(store: InstalledStore): InstalledPlugin[] {
   }));
 }
 
-export function listInstalled(): InstalledPlugin[] {
-  return listInstalledFrom(readStore());
-}
-
 export function invalidatePluginsCache(): void {
   cache = null;
+  syncGen += 1;
+  inflight = null;
 }
 
 async function syncOnce(load: PluginLoader): Promise<PluginSync> {
@@ -255,16 +303,21 @@ async function syncOnce(load: PluginLoader): Promise<PluginSync> {
 /** 加载已安装且启用的插件（空壳状态返回空列表，不联网、不自动同步） */
 export function syncPlugins(load: PluginLoader, force = false): Promise<PluginSync> {
   if (!force && cache) return Promise.resolve(cache);
-  if (inflight) return inflight;
-  inflight = syncOnce(load)
+  if (inflight && inflight.gen === syncGen) return inflight.promise;
+  const gen = syncGen;
+  // 串行执行同步：安装/更新触发的新一轮必须等旧一轮彻底结束后再重建插件，避免旧代码覆盖新代码
+  const task = syncQueue.catch(() => undefined).then(() => syncOnce(load));
+  syncQueue = task.catch(() => undefined);
+  const promise = task
     .then((res) => {
-      cache = res;
+      if (gen === syncGen) cache = res;
       return res;
     })
     .finally(() => {
-      inflight = null;
+      if (inflight && inflight.promise === promise) inflight = null;
     });
-  return inflight;
+  inflight = { gen, promise };
+  return promise;
 }
 
 export interface ParsedSubscription {
@@ -294,8 +347,24 @@ export async function parseSubscription(inputUrl: string): Promise<ParsedSubscri
   };
 }
 
+export interface SubscriptionInstallProgress {
+  phase: "download" | "verify" | "load" | "done" | "error";
+  platform: string;
+  name?: string;
+  index: number;
+  total: number;
+  message?: string;
+}
+
+export type SubscriptionInstallProgressListener = (progress: SubscriptionInstallProgress) => void;
+
 /** 从订阅导入所选音源：下载代码、写入已安装列表并加载 */
-export async function installSubscription(load: PluginLoader, inputUrl: string, platforms: string[]): Promise<PluginSync> {
+export async function installSubscription(
+  load: PluginLoader,
+  inputUrl: string,
+  platforms: string[],
+  onProgress?: SubscriptionInstallProgressListener
+): Promise<PluginSync> {
   const wanted = new Set(Array.isArray(platforms) ? platforms.map(String) : []);
   if (wanted.size === 0) throw new Error("请先选择要导入的音源");
   const source = await resolveSubscriptionSource(inputUrl);
@@ -304,21 +373,52 @@ export async function installSubscription(load: PluginLoader, inputUrl: string, 
   const chosen = m.packages.filter((p) => wanted.has(p.platform));
   if (chosen.length === 0) throw new Error("所选音源不在订阅清单里");
 
+  const total = chosen.length;
+  const emit = (pkg: ManifestPkg, index: number, phase: SubscriptionInstallProgress["phase"], message?: string) => {
+    try {
+      onProgress?.({
+        phase,
+        platform: pkg.platform,
+        name: pkg.name,
+        index,
+        total,
+        ...(message === undefined ? {} : { message }),
+      });
+    } catch {
+      // 进度回调失败不影响安装流程
+    }
+  };
+
   const store = readStore();
-  for (const pkg of chosen) {
-    await ensurePluginFile(pkg, url);
-    const next: StoredPkg = { ...pkg, enabled: true };
-    const idx = store.packages.findIndex((p) => p.platform === pkg.platform);
-    if (idx >= 0) store.packages[idx] = next;
-    else store.packages.push(next);
-    updateHints.delete(pkg.platform);
+  for (let i = 0; i < chosen.length; i += 1) {
+    const pkg = chosen[i];
+    const index = i + 1;
+    try {
+      emit(pkg, index, "download");
+      await ensurePluginFile(pkg, url, (step) => emit(pkg, index, step));
+      const next: StoredPkg = { ...pkg, sha256: (pkg.sha256 ?? "").trim().toLowerCase(), enabled: true };
+      const idx = store.packages.findIndex((p) => p.platform === pkg.platform);
+      if (idx >= 0) store.packages[idx] = next;
+      else store.packages.push(next);
+      updateHints.delete(pkg.platform);
+    } catch (e) {
+      emit(pkg, index, "error", e instanceof Error ? e.message : String(e));
+      throw e;
+    }
   }
   store.manifestUrl = url;
   store.manifestVersion = m.version ?? "";
   writeStore(store);
   invalidatePluginsCache();
   log("plugins", `已从订阅导入 ${chosen.map((c) => c.platform).join(",")}（清单 v${m.version ?? "?"}）`);
-  return syncPlugins(load, false);
+  for (let i = 0; i < chosen.length; i += 1) emit(chosen[i], i + 1, "load");
+  const sync = await syncPlugins(load, false);
+  try {
+    onProgress?.({ phase: "done", platform: "", index: total, total });
+  } catch {
+    // 进度回调失败不影响安装结果
+  }
+  return sync;
 }
 
 export interface UpdateCheckResult {
