@@ -7,6 +7,7 @@ import { appRoot, repo, shots, userData } from "./_paths.mjs";
 const require = createRequire(path.join(repo, "package.json"));
 const { _electron: electron } = require("playwright-core");
 const log = (...a) => console.log("[v04-p4]", ...a);
+const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
 const setInput = (locator, value) =>
   locator.evaluate((el, v) => {
@@ -50,8 +51,11 @@ app.process().on("exit", () => {
   exited = true;
 });
 let createdSkinId = "";
+let toggledPlatform = "";
+let winRef = null;
 try {
   const win = await app.firstWindow({ timeout: 30000 });
+  winRef = win;
   win.on("pageerror", (e) => log("pageerror:", String(e).slice(0, 300)));
   await win.waitForSelector(".modal, .weather-line, .discover", { timeout: 20000 });
   if (await win.locator(".modal").count()) await win.click(".modal .btn-quiet");
@@ -182,12 +186,86 @@ try {
     subPlaceholder: document.querySelector(".pc-sub-input")?.getAttribute("placeholder") || "",
     rows: document.querySelectorAll(".pc-list .pc-card").length,
     hasSwitch: document.querySelectorAll(".pc-list .pc-card .switch").length,
+    uiScale: Number(document.documentElement.style.getPropertyValue("--ui-scale").trim() || "1") || 1,
+    switches: [...document.querySelectorAll(".pc-list .pc-card")].map((card) => {
+      const sw = card.querySelector(".switch");
+      const thumb = card.querySelector(".switch-thumb");
+      const r = sw?.getBoundingClientRect();
+      const t = thumb?.getBoundingClientRect();
+      const on = sw?.classList.contains("is-on") || false;
+      return {
+        w: r ? Math.round(r.width) : 0,
+        h: r ? Math.round(r.height) : 0,
+        on,
+        label: card.querySelector(".pc-switch-state")?.textContent?.trim() || "",
+        thumbAtRight: Boolean(r && t && t.left + t.width / 2 > r.left + r.width / 2) === on,
+      };
+    }),
   }));
   log("E plugins |", JSON.stringify(pc));
   expect(!pc.hasLead, "插件页不再出现长说明文案");
   expect(pc.subCard && pc.subInput && pc.subPlaceholder.includes("Gitee") && pc.subPlaceholder.includes("GitHub"), "订阅地址输入卡存在（支持仓库链接）");
   if (pc.rows === 0) expect(pc.subCard, "空壳状态显示订阅输入卡");
-  else expect(pc.hasSwitch === pc.rows, "已安装列表每行有启停开关");
+  else {
+    expect(pc.hasSwitch === pc.rows, "已安装列表每行有启停开关");
+    const scale = pc.uiScale;
+    expect(
+      pc.switches.every(
+        (s) =>
+          s.w === Math.round(40 * scale) &&
+          Math.abs(s.h - 24 * scale) <= 1 &&
+          s.thumbAtRight &&
+          s.label === (s.on ? "已启用" : "已停用")
+      ),
+      `插件开关为 40×24（随界面缩放 ${scale}）标准拨动样式，滑块位置与「已启用/已停用」文案一致`
+    );
+
+    const firstCard = win.locator(".pc-list .pc-card").first();
+    const firstPlatform = clean(await firstCard.locator(".pc-platform").innerText());
+    const firstSwitch = firstCard.locator(".switch");
+    const wasOn = (await firstSwitch.getAttribute("aria-checked")) === "true";
+    if (wasOn) {
+      await firstSwitch.click();
+      toggledPlatform = firstPlatform;
+      await win.waitForFunction(
+        () => {
+          const sw = document.querySelector(".pc-list .pc-card .switch");
+          return sw?.getAttribute("aria-checked") === "false" && sw.closest(".pc-card")?.classList.contains("is-off");
+        },
+        null,
+        { timeout: 8000 }
+      );
+      await win.waitForTimeout(300);
+      const offState = await firstCard.evaluate((card) => {
+        const sw = card.querySelector(".switch");
+        const thumb = card.querySelector(".switch-thumb");
+        const r = sw?.getBoundingClientRect();
+        const t = thumb?.getBoundingClientRect();
+        return {
+          label: card.querySelector(".pc-switch-state")?.textContent?.trim() || "",
+          atRight: Boolean(r && t && t.left + t.width / 2 > r.left + r.width / 2),
+          tagGone: !card.querySelector(".pc-title-row .pc-tag"),
+        };
+      });
+      log("E switch off |", JSON.stringify(offState));
+      expect(
+        offState.label === "已停用" && !offState.atRight && offState.tagGone,
+        "关闭插件后开关滑块左移、文案变为「已停用」，标题行不再重复标记"
+      );
+      await firstSwitch.click();
+      await win.waitForFunction(
+        () => {
+          const sw = document.querySelector(".pc-list .pc-card .switch");
+          return sw?.getAttribute("aria-checked") === "true" && !sw.closest(".pc-card")?.classList.contains("is-off");
+        },
+        null,
+        { timeout: 8000 }
+      );
+      toggledPlatform = "";
+      const onLabel = clean(await firstCard.locator(".pc-switch-state").innerText());
+      expect(onLabel === "已启用", "插件可重新启用并恢复「已启用」文案");
+    }
+  }
 
   const badSub = await win.evaluate(async () => {
     const r = await window.freetune.plugins.parseSubscription("ftp://example.com/manifest.json");
@@ -213,6 +291,17 @@ try {
       }
       const dir = path.join(userData, "skins", createdSkinId);
       if (/^custom-\d+$/.test(createdSkinId) && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    log("cleanup warn:", e?.message || e);
+  }
+  try {
+    if (toggledPlatform && winRef && !exited) {
+      await winRef.evaluate(async (platform) => {
+        const r = await window.freetune.plugins.setEnabled(platform, true);
+        return r.ok;
+      }, toggledPlatform);
+      log("cleanup | re-enabled", toggledPlatform);
     }
   } catch (e) {
     log("cleanup warn:", e?.message || e);

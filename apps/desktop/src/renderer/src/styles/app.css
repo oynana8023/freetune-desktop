@@ -4357,44 +4357,63 @@ select {
 
 .switch {
   flex: none;
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 4px 12px 4px 4px;
-  border: 1px solid var(--border);
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--text-muted) 42%, var(--surface));
   color: var(--text-secondary);
-  font-size: var(--fs-sm);
   white-space: nowrap;
   transition:
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    box-shadow var(--dur-fast) var(--ease);
 }
 
-.switch:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+.switch:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-muted) 56%, var(--surface));
+}
+
+.switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.switch:disabled {
+  opacity: 0.45;
 }
 
 .switch-thumb {
-  width: 22px;
-  height: 22px;
+  display: block;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--text-muted);
-  transition: background var(--dur-fast) var(--ease);
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 22, 0.24),
+    0 0 0 0.5px rgba(16, 24, 22, 0.06);
+  transition:
+    transform var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
 }
 
 .switch.is-on {
-  background: var(--accent-tint);
-  border-color: transparent;
-  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch.is-on:hover:not(:disabled) {
+  background: var(--accent-text);
+  border-color: var(--accent-text);
 }
 
 .switch.is-on .switch-thumb {
-  background: var(--accent);
+  transform: translateX(16px);
+  background: var(--on-accent);
 }
 
 .auto-theme-picks {
@@ -6716,6 +6735,29 @@ html[data-reduce-motion="true"] *::after {
   flex: none;
 }
 
+.pc-switch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding-right: 4px;
+}
+
+.pc-switch-state {
+  min-width: 36px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+  user-select: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.pc-switch-group.is-on .pc-switch-state {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
 .pc-card.is-off .pc-name,
 .pc-card.is-off .pc-ver {
   color: var(--text-muted);
@@ -7143,8 +7185,8 @@ html[data-reduce-motion="true"] *::after {
   cursor: pointer;
 }
 
-.stage-song-toggle .switch {
-  height: 26px;
+.stage-song-toggle {
+  min-height: 24px;
 }
 
 .lyric-color-picker {

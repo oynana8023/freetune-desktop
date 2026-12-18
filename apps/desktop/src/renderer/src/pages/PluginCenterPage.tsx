@@ -340,7 +340,6 @@ export function PluginCenterPage({
                     <span className="pc-name">{p.name}</span>
                     <span className="pc-ver num">v{p.version}</span>
                     <span className="pc-platform">{p.platform}</span>
-                    {!p.enabled && <span className="pc-tag">已停用</span>}
                     {p.enabled && meta?.failed && <span className="pc-tag is-error">加载失败</span>}
                   </div>
                   <span className="pc-row-actions">
@@ -349,17 +348,22 @@ export function PluginCenterPage({
                         {p.latestVersion ? `更新到 v${p.latestVersion}` : "更新"}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={p.enabled}
-                      aria-label={`${p.name} 启用开关`}
-                      className={`switch${p.enabled ? " is-on" : ""}`}
-                      disabled={busy}
-                      onClick={() => void toggleEnabled(p)}
-                    >
-                      <span className="switch-thumb" />
-                    </button>
+                    <span className={`pc-switch-group${p.enabled ? " is-on" : ""}`}>
+                      <span className="pc-switch-state" aria-hidden="true">
+                        {p.enabled ? "已启用" : "已停用"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={p.enabled}
+                        aria-label={`${p.name} 启用开关`}
+                        className={`switch${p.enabled ? " is-on" : ""}`}
+                        disabled={busy}
+                        onClick={() => void toggleEnabled(p)}
+                      >
+                        <span className="switch-thumb" />
+                      </button>
+                    </span>
                     <button
                       type="button"
                       className={`pc-act is-quiet settings-danger${confirmRow === `uninstall:${p.platform}` ? " is-confirming" : ""}`}
