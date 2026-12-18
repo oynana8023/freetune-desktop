@@ -22,7 +22,7 @@ const OPACITY_MAX = 1;
 export function DeskLyrics() {
   const [state, setState] = useState<DesktopLyricsState | null>(null);
   const [prefs, setPrefs] = useState<DesktopLyricsPrefs>(DEFAULT_PREFS);
-  const [nearUnlock, setNearUnlock] = useState(false);
+  const [revealUnlock, setRevealUnlock] = useState(false);
   const clickThroughRef = useRef(false);
 
   useEffect(() => {
@@ -94,30 +94,30 @@ export function DeskLyrics() {
     window.freetune.lyricWin.setClickThrough(on);
   }, []);
 
-  // 锁定时整窗穿透；鼠标移到右上角解锁热区时临时放开点击
+  // 锁定时整窗穿透、隐藏外框；鼠标移到歌词上时放开点击，点击歌词后才显示「解锁」
   useEffect(() => {
-    if (!locked) {
-      setNearUnlock(false);
-      sendClickThrough(false);
-    } else {
-      sendClickThrough(true);
-    }
+    setRevealUnlock(false);
+    sendClickThrough(locked);
   }, [locked, sendClickThrough]);
 
+  const onLyricTarget = (target: EventTarget | null) =>
+    target instanceof Element && Boolean(target.closest(".dlw-cur-wrap, .dlw-next, .dlw-empty"));
+
   const onMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!locked) return;
-    const near = e.clientX >= window.innerWidth - 96 && e.clientY <= 56;
-    if (near !== nearUnlock) {
-      setNearUnlock(near);
-      sendClickThrough(!near);
-    }
+    if (!locked || revealUnlock) return;
+    sendClickThrough(!onLyricTarget(e.target));
   };
 
   const onMouseLeave = () => {
-    if (locked && nearUnlock) {
-      setNearUnlock(false);
-      sendClickThrough(true);
-    }
+    if (!locked) return;
+    setRevealUnlock(false);
+    sendClickThrough(true);
+  };
+
+  const onBoxClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (!locked || !onLyricTarget(e.target)) return;
+    sendClickThrough(false);
+    setRevealUnlock(true);
   };
 
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
@@ -155,7 +155,7 @@ export function DeskLyrics() {
 
   return (
     <div
-      className={`dlw${locked ? " is-locked" : ""}${nearUnlock ? " is-armed" : ""}`}
+      className={`dlw${locked ? " is-locked" : ""}${revealUnlock ? " is-revealed" : ""}`}
       data-align={prefs.align}
       data-weight={prefs.fontWeight}
       role="region"
@@ -171,13 +171,15 @@ export function DeskLyrics() {
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
     >
-      <div className="dlw-box">
+      <div className="dlw-box" onClick={onBoxClick}>
         {body}
         {locked ? (
           <button
             type="button"
             className="dlw-lock-hint"
             onClick={() => setPrefsPatch({ locked: false })}
+            aria-hidden={!revealUnlock}
+            tabIndex={revealUnlock ? 0 : -1}
             aria-label="解锁桌面歌词"
             title="解锁后拖动或调节"
           >

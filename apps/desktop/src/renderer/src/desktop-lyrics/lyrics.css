@@ -85,6 +85,14 @@ button:disabled {
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* 锁定态：隐藏外框与底板，只留悬浮歌词文字；不允许拖动窗口 */
+.dlw.is-locked .dlw-box {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-app-region: no-drag;
+}
+
 .dlw-cur-wrap {
   min-width: 0;
   overflow: hidden;
@@ -327,7 +335,7 @@ button:disabled {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
-/* 锁定态右上角解锁胶囊：平时淡显，靠近热区时清晰可点 */
+/* 锁定态解锁胶囊：默认隐藏，点击歌词后才出现 */
 .dlw-lock-hint {
   position: absolute;
   top: 10px;
@@ -343,17 +351,22 @@ button:disabled {
   color: var(--text-secondary);
   font-size: 11px;
   letter-spacing: 0.2px;
-  opacity: 0.55;
+  opacity: 0;
+  transform: translateY(-3px) scale(0.96);
+  pointer-events: none;
   transition:
     opacity 140ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background 140ms ease,
     color 140ms ease;
   -webkit-app-region: no-drag;
 }
 
-.dlw.is-armed .dlw-lock-hint,
+.dlw.is-revealed .dlw-lock-hint,
 .dlw-lock-hint:hover {
   opacity: 1;
+  transform: none;
+  pointer-events: auto;
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   color: var(--text);
 }

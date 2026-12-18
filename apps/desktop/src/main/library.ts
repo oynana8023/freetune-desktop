@@ -189,6 +189,34 @@ function saveLocalCover(filePath: string, cover: { data: Buffer; mime: string })
   }
 }
 
+const FOLDER_COVER_NAMES = ["cover", "folder"] as const;
+const FOLDER_COVER_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+};
+const MAX_FOLDER_COVER = 6 * 1024 * 1024;
+
+function readFolderCover(filePath: string): string | null {
+  for (const name of FOLDER_COVER_NAMES) {
+    for (const ext of Object.keys(FOLDER_COVER_MIME)) {
+      const candidate = path.join(path.dirname(filePath), `${name}${ext}`);
+      try {
+        const stat = fs.statSync(candidate);
+        if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_FOLDER_COVER) continue;
+        const saved = saveLocalCover(candidate, {
+          data: fs.readFileSync(candidate),
+          mime: FOLDER_COVER_MIME[ext],
+        });
+        if (saved) return `ft-cover://local?p=${encodeURIComponent(saved)}`;
+      } catch {
+        /* try next candidate */
+      }
+    }
+  }
+  return null;
+}
+
 function localItem(filePath: string): MusicItem {
   const full = path.resolve(filePath);
   const ext = path.extname(full);
@@ -206,6 +234,10 @@ function localItem(filePath: string): MusicItem {
   if (meta.cover) {
     const coverFile = saveLocalCover(full, meta.cover);
     if (coverFile) item.artwork = `ft-cover://local?p=${encodeURIComponent(coverFile)}`;
+  }
+  if (!item.artwork) {
+    const folderCover = readFolderCover(full);
+    if (folderCover) item.artwork = folderCover;
   }
   return item;
 }

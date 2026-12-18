@@ -1754,6 +1754,7 @@ export default function App() {
   const resetLyricOffset = useCallback(() => setLyricOffset(0), []);
   const lyricSizePref = settings?.appearance.lyricSize ?? 28;
   const lyricColorPref = settings?.appearance.lyricColor ?? null;
+  const showTransPref = settings?.appearance.showTranslation ?? true;
   const [switchingSource, setSwitchingSource] = useState(false);
   // 逐能力换源：按 曲目+能力 记在会话内，换歌不串
   const [capOverrides, setCapOverrides] = useState<Record<string, CapOverride>>({});
@@ -2446,6 +2447,7 @@ export default function App() {
                   lyricColor: null,
                   motion: "system",
                   lyricAlign: "follow",
+                  showTranslation: true,
                 }
               }
               fonts={fonts}
@@ -2535,6 +2537,7 @@ export default function App() {
         error={lyricError}
         lines={lyricLines}
         trans={transAligned}
+        showTrans={showTransPref}
         currentTime={currentTime}
         offset={lyricOffset}
         switchingSource={switchingSource}
@@ -2594,6 +2597,8 @@ export default function App() {
           lyricSize={lyricSizePref}
           lyricColor={lyricColorPref}
           onAppearance={(patch) => void handleAppearance(patch)}
+          showTrans={showTransPref}
+          onToggleTrans={() => void handleAppearance({ showTranslation: !showTransPref })}
           credits={lyricCredits}
           upcoming={upcoming}
           playlists={playlists.map((p) => ({ id: p.id, name: p.name }))}

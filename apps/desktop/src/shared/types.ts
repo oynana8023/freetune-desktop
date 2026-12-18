@@ -64,6 +64,8 @@ export interface AppearancePrefs {
   motion: "system" | "reduce" | "off";
   /** 歌词对齐：follow 跟随皮肤 / center / left */
   lyricAlign: "follow" | "center" | "left";
+  /** 歌词页面与歌词抽屉是否显示译文 */
+  showTranslation: boolean;
 }
 
 export interface FontInfo {

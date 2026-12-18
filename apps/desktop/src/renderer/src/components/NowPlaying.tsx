@@ -30,6 +30,7 @@ import { SongSettings, QUALITY_LABEL, type QualityTier } from "./SongSettings";
 import { SourceSwitch } from "./SourceSwitch";
 import { StageRail } from "./StageRail";
 import { scrollTargetIntoView } from "../scroll";
+import { useFocusTrap } from "../useFocusTrap";
 
 export { QUALITY_LABEL, type QualityTier } from "./SongSettings";
 
@@ -57,6 +58,8 @@ interface Props {
   lyricSize?: number;
   lyricColor?: string | null;
   onAppearance?: (patch: { lyricSize?: number; lyricColor?: string | null }) => void;
+  showTrans?: boolean;
+  onToggleTrans?: () => void;
   sleepRemainingSec?: number;
   sleepAfterCurrent?: boolean;
   onSetSleep?: (minutes: number | "after" | null) => void;
@@ -125,6 +128,8 @@ export function NowPlaying(props: Props) {
     lyricSize = 28,
     lyricColor = null,
     onAppearance,
+    showTrans = true,
+    onToggleTrans,
     sleepRemainingSec = 0,
     sleepAfterCurrent = false,
     onSetSleep,
@@ -170,9 +175,12 @@ export function NowPlaying(props: Props) {
   } = props;
 
   const [immersive, setImmersive] = useState(false);
-  const [showTrans, setShowTrans] = useState(true);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
+  const [headIdle, setHeadIdle] = useState(false);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const headRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(stageRef, true, "root");
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const sleepRef = useRef<HTMLDivElement | null>(null);
   const playlistOpenRef = useRef(playlistOpen);
@@ -193,6 +201,48 @@ export function NowPlaying(props: Props) {
     setPlaylistOpen(false);
     setSleepOpen(false);
   }, [item?.id, immersive]);
+
+  // 顶部工具条：无操作 3 秒后自动隐藏，鼠标 / 键盘 / 触摸操作即唤醒；悬停、键盘聚焦或弹层打开时保持显示
+  useEffect(() => {
+    let timer = 0;
+    let keyboard = false;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const head = headRef.current;
+        const stage = stageRef.current;
+        const blocked = Boolean(
+          head &&
+            (head.matches(":hover") ||
+              (keyboard && head.contains(document.activeElement)) ||
+              stage?.querySelector(".stage-song-panel, .stage-quality-menu, .stage-playlist-menu, .stage-sleep-menu"))
+        );
+        if (blocked) schedule();
+        else setHeadIdle(true);
+      }, 3000);
+    };
+    const wake = () => {
+      setHeadIdle(false);
+      schedule();
+    };
+    const onKey = () => {
+      keyboard = true;
+      wake();
+    };
+    const onPointer = () => {
+      keyboard = false;
+      wake();
+    };
+    const pointerEvents: (keyof WindowEventMap)[] = ["pointermove", "pointerdown", "wheel", "touchstart"];
+    window.addEventListener("keydown", onKey, { passive: true });
+    pointerEvents.forEach((ev) => window.addEventListener(ev, onPointer, { passive: true }));
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+      pointerEvents.forEach((ev) => window.removeEventListener(ev, onPointer));
+    };
+  }, []);
   const transAligned = useMemo(() => alignTranslations(lyricLines, lyricTrans), [lyricLines, lyricTrans]);
   const immersiveRef = useRef(immersive);
   immersiveRef.current = immersive;
@@ -280,7 +330,7 @@ export function NowPlaying(props: Props) {
     onAppearance,
     showTrans,
     hasTrans: lyricTrans.length > 0,
-    onToggleTrans: () => setShowTrans((v) => !v),
+    onToggleTrans,
     showSource: Boolean(item && item.platform !== "local"),
     sourceName,
     switchingSource,
@@ -376,7 +426,9 @@ export function NowPlaying(props: Props) {
 
   return (
     <section
-      className={`stage${immersive ? " is-immersive" : ""}${hasWallpaper ? " has-wallpaper" : ""}`}
+      ref={stageRef}
+      tabIndex={-1}
+      className={`stage${immersive ? " is-immersive" : ""}${hasWallpaper ? " has-wallpaper" : ""}${headIdle ? " is-head-idle" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label="播放舞台"
@@ -384,7 +436,7 @@ export function NowPlaying(props: Props) {
       {!hasWallpaper && item?.artwork && (
         <div className="stage-wash" aria-hidden style={{ backgroundImage: `url("${coverSrc(item.artwork)}")` }} />
       )}
-      <header className="stage-head">
+      <header className="stage-head" ref={headRef}>
         <span className="stage-kicker">正在播放</span>
         <div className="stage-head-actions">
           {item && canComment && (

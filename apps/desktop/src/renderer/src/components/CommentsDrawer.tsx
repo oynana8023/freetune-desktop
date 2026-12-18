@@ -6,6 +6,7 @@ import { fmtCount, fmtCommentDate } from "../format";
 import { coverSrc } from "../media";
 import type { SourceOption } from "../capSource";
 import { SourceSwitch } from "./SourceSwitch";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   open: boolean;
@@ -54,6 +55,8 @@ export function CommentsDrawer({
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const seqRef = useRef(0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(rootRef, open, "root");
 
   const fetchItem = sourceItem ?? item;
   const fetchPlatform = sourcePlatform || item?.platform || "";
@@ -137,6 +140,9 @@ export function CommentsDrawer({
 
   return (
     <aside
+      ref={rootRef}
+      tabIndex={-1}
+      role="dialog"
       className={`drawer drawer-comments${elevated ? " is-elevated" : ""}${open ? " is-open" : ""}`}
       aria-label="评论"
       aria-hidden={!open}

@@ -310,16 +310,21 @@ try {
   await lyricWin.waitForTimeout(250);
   log("opacity after ArrowLeft:", await lyricWin.evaluate(() => getComputedStyle(document.querySelector(".dlw")).getPropertyValue("--dlw-alpha").trim()), "| prefs.opacity:", readSettings().desktopLyrics.opacity);
 
-  // 锁定穿透 → 右上角热区解锁
+  // 锁定穿透 → 点击歌词显示解锁胶囊
   await lyricWin.click('.dlw-ctrl button[aria-label^="锁定"]');
   await lyricWin.waitForSelector(".dlw.is-locked", { timeout: 3000 });
   log("locked:", await lyricWin.locator(".dlw.is-locked").count(), "| prefs.locked:", readSettings().desktopLyrics.locked);
   await lyricWin.waitForTimeout(200);
+  const frameHidden = await lyricWin.locator(".dlw-box").evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return cs.boxShadow === "none" && cs.borderTopColor === "rgba(0, 0, 0, 0)";
+  });
+  log("locked frame hidden:", frameHidden, "| hint opacity:", await lyricWin.locator(".dlw-lock-hint").evaluate((el) => getComputedStyle(el).opacity));
   await lyricWin.screenshot({ path: path.join(shots, "26-desk-lyrics-locked.png") });
-  const box = await lyricWin.locator(".dlw").boundingBox();
-  await lyricWin.mouse.move(box.x + box.width - 22, box.y + 22);
+  await lyricWin.locator(".dlw-cur-wrap, .dlw-empty").first().click();
+  await lyricWin.waitForSelector(".dlw.is-locked.is-revealed", { timeout: 3000 });
   await lyricWin.waitForTimeout(250);
-  log("near unlock hotspot -> is-armed:", await lyricWin.locator(".dlw.is-armed").count());
+  log("click lyric -> is-revealed:", await lyricWin.locator(".dlw.is-revealed").count(), "| hint opacity:", await lyricWin.locator(".dlw-lock-hint").evaluate((el) => getComputedStyle(el).opacity));
   await lyricWin.click('.dlw-lock-hint');
   await lyricWin.waitForFunction(() => !document.querySelector(".dlw.is-locked"), null, { timeout: 3000 });
   log("unlocked, prefs.locked:", readSettings().desktopLyrics.locked);

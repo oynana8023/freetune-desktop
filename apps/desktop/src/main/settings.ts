@@ -35,6 +35,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   lyricColor: null,
   motion: "system",
   lyricAlign: "follow",
+  showTranslation: true,
 };
 
 const FONT_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
@@ -57,6 +58,7 @@ function normalizeAppearance(raw: Partial<AppearancePrefs> | null | undefined): 
         : null,
     motion: base.motion === "reduce" || base.motion === "off" ? base.motion : "system",
     lyricAlign: base.lyricAlign === "center" || base.lyricAlign === "left" ? base.lyricAlign : "follow",
+    showTranslation: base.showTranslation !== false,
   };
 }
 

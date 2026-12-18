@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CalendarCheck, FolderOpen, LogIn, LogOut, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
+import { CalendarCheck, ChevronRight, FolderOpen, Link2, LogIn, LogOut, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
 import type {
   AccountInfo,
   AuthStatus,
@@ -38,6 +38,8 @@ interface CheckInEntry {
   result?: CheckInResult;
   error?: string;
 }
+
+const RECOMMENDED_SUB_URL = "https://gitee.com/star_en/freetune-music-sources";
 
 function vipText(account: AccountInfo | null | undefined, status: AuthStatus | undefined): string {
   const name = account?.nickname || status?.nickname || status?.userName || "";
@@ -146,10 +148,9 @@ export function PluginCenterPage({
     }
   };
 
-  const parseSub = async (e: FormEvent) => {
-    e.preventDefault();
-    const url = subUrl.trim();
-    if (!url) return;
+  const parseSubUrl = async (raw: string) => {
+    const url = raw.trim();
+    if (!url || parsing) return;
     setParsing(true);
     setSubError(null);
     setInstallError(null);
@@ -164,6 +165,16 @@ export function PluginCenterPage({
     } finally {
       setParsing(false);
     }
+  };
+
+  const parseSub = (e: FormEvent) => {
+    e.preventDefault();
+    void parseSubUrl(subUrl);
+  };
+
+  const applyRecommended = () => {
+    setSubUrl(RECOMMENDED_SUB_URL);
+    void parseSubUrl(RECOMMENDED_SUB_URL);
   };
 
   const closeDialog = () => {
@@ -259,6 +270,13 @@ export function PluginCenterPage({
           </button>
         )}
       </div>
+      <div className="pc-sub-recommend">
+        <span>推荐订阅：FreeTune 公开音源（Gitee）</span>
+        <button type="button" className="btn-quiet" onClick={applyRecommended} disabled={parsing}>
+          <Link2 size={14} strokeWidth={1.5} aria-hidden />
+          {parsing ? "解析中…" : "一键使用推荐订阅"}
+        </button>
+      </div>
       <div className="pc-sub-row">
         <input
           type="text"
@@ -324,7 +342,7 @@ export function PluginCenterPage({
               <span className="pc-guide-num num">1</span>
               <div>
                 <strong>粘贴订阅地址</strong>
-                <p>在下方粘贴 Gitee / GitHub 仓库或订阅清单地址，解析出可用音源。</p>
+                <p>点「一键使用推荐订阅」，或在下方粘贴 Gitee / GitHub 仓库或订阅清单地址。</p>
               </div>
             </li>
             <li>
@@ -371,8 +389,6 @@ export function PluginCenterPage({
                 <div className="pc-card-head">
                   <div className="pc-title-row">
                     <span className="pc-name">{p.name}</span>
-                    <span className="pc-ver num">v{p.version}</span>
-                    <span className="pc-platform">{p.platform}</span>
                     {p.enabled && meta?.failed && <span className="pc-tag is-error">加载失败</span>}
                   </div>
                   <span className="pc-row-actions">
@@ -412,15 +428,32 @@ export function PluginCenterPage({
                 {meta?.failed && <p className="pc-desc">{meta.error || "插件未能加载。"}</p>}
                 {!meta?.failed && p.desc && <p className="pc-desc">{p.desc}</p>}
 
-                {p.enabled && meta && !meta.failed && (
-                  <div className="pc-caps" aria-label={`${p.name} 能力`}>
-                    {caps.map((c) => (
-                      <span className="pc-cap" key={c}>
-                        {CAPABILITY_LABELS[c] ?? c}
+                <details className="pc-details">
+                  <summary className="pc-details-summary">
+                    <ChevronRight size={14} strokeWidth={1.5} aria-hidden />
+                    详情
+                  </summary>
+                  <div className="pc-details-body">
+                    <span className="pc-meta-item">
+                      版本 <span className="pc-ver num">v{p.version}</span>
+                    </span>
+                    <span className="pc-meta-item">
+                      标识 <span className="pc-platform">{p.platform}</span>
+                    </span>
+                    {p.enabled && meta && !meta.failed && (
+                      <span className="pc-meta-item pc-meta-caps">
+                        能力
+                        <span className="pc-caps" aria-label={`${p.name} 能力`}>
+                          {caps.map((c) => (
+                            <span className="pc-cap" key={c}>
+                              {CAPABILITY_LABELS[c] ?? c}
+                            </span>
+                          ))}
+                        </span>
                       </span>
-                    ))}
+                    )}
                   </div>
-                )}
+                </details>
 
                 {p.enabled && meta && !meta.failed && meta.capabilities.includes("login") && (
                   <div className="pc-account">

@@ -1,7 +1,7 @@
 {
   "name": "@freetune/desktop",
   "productName": "FreeTune",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "private": true,
   "description": "FreeTune 桌面端（Electron）",
   "author": "FreeTune",
@@ -79,9 +79,10 @@
       "displayLanguageSelector": false,
       "installerIcon": "resources/icon.ico",
       "uninstallerIcon": "resources/icon.ico",
-      "installerHeader": "resources/installerHeader.png",
-      "installerSidebar": "resources/installerSidebar.png",
-      "uninstallerSidebar": "resources/uninstallerSidebar.png"
+      "installerHeader": "resources/installerHeader.bmp",
+      "installerSidebar": "resources/installerSidebar.bmp",
+      "uninstallerSidebar": "resources/uninstallerSidebar.bmp",
+      "include": "resources/installer.nsh"
     }
   },
   "dependencies": {

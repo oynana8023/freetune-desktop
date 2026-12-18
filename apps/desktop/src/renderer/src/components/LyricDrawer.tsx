@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { LyricLine } from "../lrc";
 import { scrollTargetIntoView } from "../scroll";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   open: boolean;
@@ -10,6 +11,7 @@ interface Props {
   error: string | null;
   lines: LyricLine[];
   trans?: (LyricLine | null)[];
+  showTrans?: boolean;
   offset?: number;
   currentTime: number;
   switchingSource?: boolean;
@@ -26,6 +28,7 @@ export function LyricDrawer({
   error,
   lines,
   trans,
+  showTrans = true,
   offset = 0,
   currentTime,
   switchingSource,
@@ -45,6 +48,8 @@ export function LyricDrawer({
 
   const activeRef = useRef<HTMLButtonElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(rootRef, open, "root");
   useEffect(() => {
     if (open) scrollTargetIntoView(bodyRef.current, activeRef.current, { block: "center", smooth: true });
   }, [activeIndex, open, lines]);
@@ -93,11 +98,11 @@ export function LyricDrawer({
               key={`${line.time}-${i}`}
               type="button"
               ref={i === activeIndex ? activeRef : undefined}
-              className={`lyric-line${i === activeIndex ? " is-current" : ""}${tr ? " has-trans" : ""}`}
+              className={`lyric-line${i === activeIndex ? " is-current" : ""}${showTrans && tr ? " has-trans" : ""}`}
               onClick={() => onSeek(Math.max(0, line.time + offset))}
             >
               <span className="lyric-line-text">{line.text}</span>
-              {tr && <span className="lyric-line-trans">{tr}</span>}
+              {showTrans && tr && <span className="lyric-line-trans">{tr}</span>}
             </button>
           );
         })}
@@ -106,7 +111,7 @@ export function LyricDrawer({
   }
 
   return (
-    <aside className={`drawer${open ? " is-open" : ""}`} aria-label="歌词">
+    <aside ref={rootRef} tabIndex={-1} role="dialog" className={`drawer${open ? " is-open" : ""}`} aria-label="歌词" aria-hidden={!open}>
       <header className="drawer-head">
         <span className="drawer-title">{title || "歌词"}</span>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭歌词">

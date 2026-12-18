@@ -203,39 +203,76 @@ try {
   await lyricWin.keyboard.press("ArrowRight");
   await lyricWin.waitForTimeout(300);
 
-  /* ---- E. 锁定态解锁胶囊与热区 ---- */
+  /* ---- E. 锁定态：隐藏外框，点击歌词后才出现解锁胶囊 ---- */
   await lyricWin.click('.dlw-ctrl button[aria-label^="锁定"]');
   await lyricWin.waitForSelector(".dlw.is-locked", { timeout: 3000 });
   await lyricWin.waitForTimeout(300);
-  const lockHint = await lyricWin.evaluate(() => {
+  const lockedLook = await lyricWin.evaluate(() => {
+    const alphaOf = (c) => {
+      if (!c) return 1;
+      if (c === "transparent") return 0;
+      const m = /rgba?\(([^)]+)\)/.exec(c);
+      if (m) {
+        const p = m[1].split(/[,/]/).map((v) => v.trim());
+        return p.length >= 4 ? parseFloat(p[3]) : 1;
+      }
+      const c2 = /color\([^)]*\/\s*([0-9.]+)\s*\)/.exec(c);
+      if (c2) return parseFloat(c2[1]);
+      return /^color\(/.test(c) ? 1 : 1;
+    };
+    const box = document.querySelector(".dlw-box");
     const h = document.querySelector(".dlw-lock-hint");
-    if (!h) return null;
-    const r = h.getBoundingClientRect();
-    const cs = getComputedStyle(h);
+    const bcs = box ? getComputedStyle(box) : null;
+    const hcs = h ? getComputedStyle(h) : null;
     return {
-      text: (h.textContent || "").replace(/\s+/g, " ").trim(),
-      radius: cs.borderRadius,
-      opacity: Number(cs.opacity),
-      w: Math.round(r.width),
-      rightGap: Math.round(window.innerWidth - r.right),
-      topGap: Math.round(r.top),
+      bgAlpha: alphaOf(bcs?.backgroundColor),
+      borderAlpha: alphaOf(bcs?.borderTopColor),
+      shadow: bcs?.boxShadow || "",
+      hint: hcs ? { opacity: Number(hcs.opacity), pe: hcs.pointerEvents } : null,
+      revealed: document.querySelectorAll(".dlw.is-revealed").length,
     };
   });
-  log("E lock hint |", JSON.stringify(lockHint));
-  expect(lockHint && lockHint.text === "解锁" && parseFloat(lockHint.radius) >= 14 && lockHint.opacity > 0.4, "锁定态有淡显的「解锁」胶囊提示");
+  log("E locked look |", JSON.stringify(lockedLook));
+  expect(lockedLook.bgAlpha === 0 && lockedLook.borderAlpha === 0 && lockedLook.shadow === "none", "锁定后外框（描边 / 底板 / 阴影）不再显示");
+  expect(lockedLook.revealed === 0 && lockedLook.hint && lockedLook.hint.opacity === 0 && lockedLook.hint.pe === "none", "锁定时默认不显示解锁胶囊");
   await lyricWin.screenshot({ path: path.join(shots, "33-desk-lyrics-light-locked.png") });
 
-  const box = await lyricWin.locator(".dlw").boundingBox();
-  await lyricWin.mouse.move(box.x + box.width - 28, box.y + 24);
-  await lyricWin.waitForTimeout(300);
-  const armed = await lyricWin.evaluate(() => ({
-    armed: document.querySelectorAll(".dlw.is-armed").length,
+  const curBox = await lyricWin.locator(".dlw-cur").boundingBox();
+  await lyricWin.mouse.move(curBox.x + curBox.width / 2, curBox.y + curBox.height / 2);
+  await lyricWin.waitForTimeout(260);
+  const hoverLook = await lyricWin.evaluate(() => ({
+    revealed: document.querySelectorAll(".dlw.is-revealed").length,
     opacity: Number(getComputedStyle(document.querySelector(".dlw-lock-hint")).opacity),
   }));
-  log("E armed |", JSON.stringify(armed));
-  expect(armed.armed === 1 && armed.opacity === 1, "靠近右上角热区时解锁胶囊清晰可点");
+  log("E hover lyric |", JSON.stringify(hoverLook));
+  expect(hoverLook.revealed === 0 && hoverLook.opacity === 0, "仅悬停歌词不出现解锁胶囊");
+
+  await lyricWin.mouse.click(curBox.x + curBox.width / 2, curBox.y + curBox.height / 2);
+  await lyricWin.waitForSelector(".dlw.is-locked.is-revealed", { timeout: 3000 });
+  await lyricWin.waitForTimeout(260);
+  const revealed = await lyricWin.evaluate(() => {
+    const h = document.querySelector(".dlw-lock-hint");
+    const cs = h ? getComputedStyle(h) : null;
+    return {
+      opacity: cs ? Number(cs.opacity) : 0,
+      pe: cs?.pointerEvents,
+      text: (h?.textContent || "").replace(/\s+/g, " ").trim(),
+      radius: cs?.borderRadius,
+    };
+  });
+  log("E reveal on click |", JSON.stringify(revealed));
+  expect(revealed.opacity === 1 && revealed.pe === "auto" && revealed.text === "解锁" && parseFloat(revealed.radius) >= 14, "点击歌词后出现「解锁」胶囊");
+  await lyricWin.screenshot({ path: path.join(shots, "33b-desk-lyrics-locked-reveal.png") });
+
   await lyricWin.click(".dlw-lock-hint");
   await lyricWin.waitForFunction(() => !document.querySelector(".dlw.is-locked"), null, { timeout: 3000 });
+  await lyricWin.waitForTimeout(260);
+  const frameBack = await lyricWin.evaluate(() => {
+    const bcs = getComputedStyle(document.querySelector(".dlw-box"));
+    return { bg: bcs.backgroundColor, border: bcs.borderTopColor, shadow: bcs.boxShadow };
+  });
+  log("E unlocked frame |", JSON.stringify(frameBack));
+  expect(frameBack.bg !== "rgba(0, 0, 0, 0)" && frameBack.border !== "rgba(0, 0, 0, 0)" && frameBack.shadow !== "none", "解锁后恢复圆角卡片外框");
   expect(true, "点击解锁恢复可操作");
 
   /* ---- F. 关闭悬窗并恢复默认偏好 ---- */

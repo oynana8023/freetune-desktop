@@ -117,6 +117,7 @@ fs.writeFileSync(
   path.join(scanSub, "beta.wav"),
   makeWavBuffer(4, 660, { INAM: "Beta Tone", IART: "V044 Artist", IPRD: "V044 Album" })
 );
+fs.writeFileSync(path.join(scanSub, "folder.png"), PNG_1X1);
 fs.writeFileSync(path.join(scanDir, "ignore.txt"), "not audio\n");
 fs.rmSync(exportM3u, { force: true });
 fs.rmSync(exportJson, { force: true });
@@ -349,6 +350,21 @@ try {
   expect(
     Boolean(beta) && beta.artist === "V044 Artist" && beta.album === "V044 Album" && Math.abs((beta.duration || 0) - 4) <= 0.2,
     `扫描文件夹读到 WAV 标签与时长（duration=${beta?.duration}）`
+  );
+  let betaCoverFile = "";
+  if (beta?.artwork) {
+    try {
+      betaCoverFile = decodeURIComponent(String(beta.artwork).split("p=")[1] || "");
+    } catch {
+      betaCoverFile = "";
+    }
+  }
+  expect(
+    Boolean(beta?.artwork) &&
+      String(beta.artwork).startsWith("ft-cover://local?p=") &&
+      Boolean(betaCoverFile) &&
+      fs.existsSync(betaCoverFile),
+    "无内嵌封面时回退读取同目录 folder.png 并写入 local-covers"
   );
   expect(
     !libNow.localTracks.some((t) => /ignore\.txt/i.test(String(t.path || t.id || "")) || /ignore/i.test(String(t.title || ""))),

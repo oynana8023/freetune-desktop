@@ -184,6 +184,8 @@ try {
     subCard: Boolean(document.querySelector(".pc-sub-card")),
     subInput: Boolean(document.querySelector(".pc-sub-input")),
     subPlaceholder: document.querySelector(".pc-sub-input")?.getAttribute("placeholder") || "",
+    recommend: Boolean(document.querySelector(".pc-sub-recommend .btn-quiet")),
+    details: document.querySelectorAll(".pc-list .pc-card details.pc-details").length,
     rows: document.querySelectorAll(".pc-list .pc-card").length,
     hasSwitch: document.querySelectorAll(".pc-list .pc-card .switch").length,
     uiScale: Number(document.documentElement.style.getPropertyValue("--ui-scale").trim() || "1") || 1,
@@ -205,9 +207,11 @@ try {
   log("E plugins |", JSON.stringify(pc));
   expect(!pc.hasLead, "插件页不再出现长说明文案");
   expect(pc.subCard && pc.subInput && pc.subPlaceholder.includes("Gitee") && pc.subPlaceholder.includes("GitHub"), "订阅地址输入卡存在（支持仓库链接）");
+  expect(pc.recommend, "订阅卡提供「一键使用推荐订阅」入口");
   if (pc.rows === 0) expect(pc.subCard, "空壳状态显示订阅输入卡");
   else {
     expect(pc.hasSwitch === pc.rows, "已安装列表每行有启停开关");
+    expect(pc.details === pc.rows, "版本 / 标识 / 能力收进「详情」折叠");
     const scale = pc.uiScale;
     expect(
       pc.switches.every(

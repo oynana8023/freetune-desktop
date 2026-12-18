@@ -4,6 +4,7 @@ import type { MusicItem } from "../../../shared/types";
 import { fmtTime } from "../format";
 import { coverSrc } from "../media";
 import { scrollTargetIntoView } from "../scroll";
+import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
   open: boolean;
@@ -21,6 +22,8 @@ interface Props {
 export function QueueDrawer({ open, elevated = false, items, currentIndex, onClose, onJump, onRemove, onMove, onPlayNext }: Props) {
   const currentRef = useRef<HTMLButtonElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(rootRef, open, "root");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
@@ -78,8 +81,12 @@ export function QueueDrawer({ open, elevated = false, items, currentIndex, onClo
 
   return (
     <aside
+      ref={rootRef}
+      tabIndex={-1}
+      role="dialog"
       className={`drawer drawer-queue${elevated ? " is-elevated" : ""}${open ? " is-open" : ""}`}
       aria-label="播放队列"
+      aria-hidden={!open}
     >
       <header className="drawer-head">
         <span className="drawer-title">

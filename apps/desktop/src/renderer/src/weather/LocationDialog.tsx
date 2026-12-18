@@ -1,10 +1,14 @@
+import { useRef } from "react";
 import { MapPin } from "lucide-react";
+import { useFocusTrap } from "../useFocusTrap";
 
 /** L4 模态：首次启动的定位授权，只弹一次 */
 export function LocationDialog({ onAllow, onDeny }: { onAllow: () => void; onDeny: () => void }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(rootRef, true);
   return (
     <div className="modal-backdrop" role="presentation">
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="loc-title">
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="loc-title" ref={rootRef} tabIndex={-1}>
         <div className="modal-icon" aria-hidden>
           <MapPin size={20} strokeWidth={1.5} />
         </div>

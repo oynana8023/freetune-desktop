@@ -875,7 +875,7 @@ select {
 
 .song-row {
   display: grid;
-  grid-template-columns: 28px 40px minmax(0, 2.2fr) minmax(0, 1.3fr) 32px 32px 28px 44px;
+  grid-template-columns: 28px 40px minmax(0, 2.2fr) minmax(0, 1.3fr) 32px 32px 32px 44px;
   align-items: center;
   gap: 12px;
   height: 56px;
@@ -1000,8 +1000,8 @@ select {
 }
 
 .song-fav-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   color: var(--text-muted);
 }
 
@@ -1012,8 +1012,8 @@ select {
 }
 
 .song-more-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   color: var(--text-muted);
   opacity: 0;
   transition:
@@ -1460,7 +1460,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border-radius: 6px;
   font-size: var(--fs-sm);
@@ -1487,11 +1487,16 @@ select {
 
 .lib-clear {
   margin-left: auto;
-  height: 30px;
+  height: 32px;
   font-size: var(--fs-sm);
 }
 
 /* ---------- 播放舞台（L2 / L2.5 沉浸） ---------- */
+
+.stage:focus,
+.drawer:focus {
+  outline: none;
+}
 
 .stage {
   position: fixed;
@@ -1544,6 +1549,10 @@ select {
   pointer-events: none;
 }
 
+.stage > .stage-head {
+  z-index: 20;
+}
+
 .stage-head {
   flex: none;
   display: flex;
@@ -1551,6 +1560,15 @@ select {
   justify-content: space-between;
   gap: 16px;
   padding: 20px 28px 8px;
+  transition:
+    opacity 240ms var(--ease),
+    transform 240ms var(--ease);
+}
+
+/* 歌词页面顶部工具条：静置 3 秒后淡出，鼠标/键盘操作即恢复 */
+.stage.is-head-idle .stage-head {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 .stage-kicker {
@@ -4000,6 +4018,69 @@ select {
   color: var(--text-secondary);
 }
 
+.pc-details {
+  margin-top: -2px;
+}
+
+.pc-details-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.pc-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pc-details-summary:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.pc-details-summary svg {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.pc-details[open] .pc-details-summary svg {
+  transform: rotate(90deg);
+}
+
+.pc-details-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 4px 0 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.pc-meta-item {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pc-meta-item .pc-platform {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  color: var(--text-secondary);
+}
+
+.pc-meta-caps .pc-caps {
+  gap: 4px;
+}
+
 .pc-account {
   display: flex;
   align-items: center;
@@ -4064,7 +4145,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 32px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   background: var(--accent-tint);
@@ -5054,7 +5135,7 @@ select {
 .stage-line-trans {
   display: block;
   margin-top: 4px;
-  font-size: calc(var(--fs-sm) * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyric-size, 28px) * 0.465 * var(--lyrics-scale, 1));
   font-weight: 400;
   line-height: 1.5;
   color: var(--text-secondary);
@@ -5062,16 +5143,16 @@ select {
 
 .stage-line.is-current .stage-line-trans {
   margin-top: 6px;
-  font-size: calc(var(--fs-md) * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyric-size, 28px) * 0.5 * var(--lyrics-scale, 1));
   color: var(--text-secondary);
 }
 
 .stage.is-immersive .stage-line-trans {
-  font-size: calc(var(--fs-md) * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyric-size, 28px) * 0.5 * var(--lyrics-scale, 1));
 }
 
 .stage.is-immersive .stage-line.is-current .stage-line-trans {
-  font-size: calc(var(--fs-lg) * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyric-size, 28px) * 0.57 * var(--lyrics-scale, 1));
 }
 
 .drawer-state .stage-lyric-state {
@@ -5188,10 +5269,10 @@ select {
   margin-top: 0;
   padding: 26px 24px 26px 28px;
   min-height: 276px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: 0 16px 40px rgba(24, 36, 32, 0.08);
 }
 
 .hero-card.is-loading {
@@ -5268,6 +5349,7 @@ select {
   border-radius: var(--radius-md);
   background: var(--accent-tint);
   color: var(--accent-text);
+  box-shadow: 0 10px 26px rgba(24, 36, 32, 0.1);
   overflow: hidden;
 }
 
@@ -6045,7 +6127,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 26px;
+  height: 32px;
   padding: 0 8px;
   font-size: var(--fs-xs);
   color: var(--text-secondary);
@@ -6663,8 +6745,8 @@ html[data-reduce-motion="true"] *::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   color: var(--text-secondary);
   cursor: pointer;
@@ -6747,6 +6829,24 @@ html[data-reduce-motion="true"] *::after {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.pc-sub-recommend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.pc-sub-recommend .btn-quiet {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+  border: 1px solid var(--border);
 }
 
 .pc-sub-row {
@@ -7124,8 +7224,8 @@ html[data-reduce-motion="true"] *::after {
 }
 
 .queue-act {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   opacity: 0.65;
 }
 
@@ -7186,7 +7286,8 @@ html[data-reduce-motion="true"] *::after {
 .stage-song.is-down .stage-song-panel {
   top: calc(100% + 8px);
   bottom: auto;
-  right: 0;
+  left: 0;
+  right: auto;
 }
 
 .stage-song-block {
@@ -7651,7 +7752,7 @@ html[data-reduce-motion="true"] *::after {
 }
 
 .lib-search-clear {
-  height: 26px;
+  height: 32px;
   padding: 0 8px;
   font-size: var(--fs-xs);
   color: var(--text-muted);
