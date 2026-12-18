@@ -92,6 +92,35 @@ try {
   expect(railBox && Math.round(railBox.width) === 320, "右栏宽 320");
   expect(wash, "封面雾面底层存在");
 
+  /* 晨雾（浅色）雾面层必须保持浅色强度，深色封面不能把舞台压灰 */
+  const lightWash = await win.evaluate(() => {
+    const root = document.documentElement;
+    const el = document.querySelector(".stage-wash");
+    const s = el ? getComputedStyle(el) : null;
+    return {
+      scheme: root.dataset.skinScheme || "",
+      opacity: s ? Number(s.opacity) : -1,
+      filter: s?.filter || "",
+    };
+  });
+  log("B light wash |", JSON.stringify(lightWash));
+  expect(lightWash.scheme === "light", "晨雾主题写入 data-skin-scheme=light");
+  expect(lightWash.opacity > 0 && lightWash.opacity <= 0.1, `晨雾舞台雾面层为浅色强度（opacity=${lightWash.opacity}）`);
+  expect(/brightness/.test(lightWash.filter), "晨雾舞台雾面层做提亮处理");
+
+  const prevSkin = await win.evaluate(() => document.documentElement.dataset.skin || "morning-fog");
+  try {
+    await win.evaluate(() => window.freetune.skin.apply("ink-night"));
+    await win.waitForFunction(() => document.documentElement.dataset.skinScheme === "dark", null, { timeout: 5000 });
+    const darkOpacity = await win.evaluate(() => Number(getComputedStyle(document.querySelector(".stage-wash")).opacity));
+    log("B dark wash | opacity:", darkOpacity);
+    expect(darkOpacity >= 0.4 && darkOpacity <= 0.6, `墨夜舞台保留深色雾面强度（opacity=${darkOpacity}）`);
+  } finally {
+    await win.evaluate((id) => window.freetune.skin.apply(id), prevSkin).catch(() => {});
+    await win.waitForFunction(() => document.documentElement.dataset.skinScheme === "light", null, { timeout: 5000 }).catch(() => {});
+    await win.waitForTimeout(300);
+  }
+
   const titleStyle = await win.locator(".stage-title").evaluate((el) => {
     const s = getComputedStyle(el);
     return { size: s.fontSize, weight: s.fontWeight };

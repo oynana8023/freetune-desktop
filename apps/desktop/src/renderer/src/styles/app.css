@@ -1436,10 +1436,16 @@ select {
   z-index: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(96px) saturate(0.55);
-  opacity: 0.5;
+  /* 浅色主题只留极淡的封面色雾，避免深色封面把整页压灰导致文字/歌词对比度失真 */
+  filter: blur(96px) saturate(0.45) brightness(1.15);
+  opacity: 0.06;
   transform: scale(1.12);
   pointer-events: none;
+}
+
+:root[data-skin-scheme="dark"] .stage-wash {
+  filter: blur(96px) saturate(0.55);
+  opacity: 0.5;
 }
 
 .stage > *:not(.stage-wash) {

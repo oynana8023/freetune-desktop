@@ -28,6 +28,7 @@ export function applySkinVariables(skin: ResolvedSkin): void {
   root.setProperty("--glass-shadow", dark ? "rgba(0,0,0,0.32)" : "rgba(24,40,35,0.10)");
   root.setProperty("--glass-blur", skin.background.image ? "22px" : "0px");
   document.documentElement.dataset.skin = skin.id;
+  document.documentElement.dataset.skinScheme = skin.scheme;
 }
 
 /** 外观 DIY：界面字号缩放 / 歌词字号 / 动效减弱（system 跟随系统偏好） */
