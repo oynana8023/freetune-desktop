@@ -100,6 +100,8 @@ export interface DetailTarget {
   kind: DetailKind;
   platform: string;
   item: Record<string, unknown>;
+  /** 免费听专区打开的详情：只保留免费曲目 */
+  freeOnly?: boolean;
 }
 
 export interface MvRequest {

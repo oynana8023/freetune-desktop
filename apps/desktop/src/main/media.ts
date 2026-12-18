@@ -279,7 +279,10 @@ const inflightCover = new Map<string, Promise<boolean>>();
 async function downloadCover(remote: string, file: string, metaFile: string, dir: string, ctGuess: string): Promise<boolean> {
   try {
     fs.mkdirSync(dir, { recursive: true });
-    const res = await fetch(remote, { signal: AbortSignal.timeout(15000) });
+    const res = await fetch(remote, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" },
+      signal: AbortSignal.timeout(15000),
+    });
     if (!res.ok) return false;
     const ct = res.headers.get("content-type") || ctGuess;
     if (!/^image\//i.test(ct)) return false;
@@ -313,7 +316,7 @@ async function handleCover(req: Request): Promise<Response> {
   const url = new URL(req.url);
   if (url.host === "local") return handleLocalCover(req);
   const remote = url.searchParams.get("u") ?? "";
-  if (!/^https:\/\//i.test(remote)) return new Response("bad url", { status: 400 });
+  if (!/^https?:\/\//i.test(remote)) return new Response("bad url", { status: 400 });
   const dir = coverDir();
   const ext = safeExt(remote) || ".img";
   const key = sha1(remote);

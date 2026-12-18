@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { RefreshCw, Search, X } from "lucide-react";
 import type { MusicItem, PluginMeta } from "../../../shared/types";
 import { errMessage, unwrap } from "../api";
-import { normText, pickPreferred, platformOf, sortByPreferred, type DetailTarget } from "../normalize";
+import { normText, platformOf, type DetailTarget } from "../normalize";
 import { ChipBar } from "../components/ChipBar";
 import { MediaCard } from "../components/MediaCard";
 import { SongRow } from "../components/SongRow";
@@ -41,9 +41,13 @@ function isFree(item: MusicItem): boolean {
   return Boolean(item && item.payType !== 1);
 }
 
+/** 免费听只信任 payType 能可靠反映匿名可播的源（酷狗概念版列表行会把需登录曲标成 0，不纳入） */
+const FREE_PLATFORMS = ["ne-source", "qq-source", "kg-source"];
+
 function orderedPlatforms(plugins: PluginMeta[]): PluginMeta[] {
-  const capable = plugins.filter((p) => !p.failed && p.capabilities.includes("search"));
-  return sortByPreferred(capable);
+  return plugins
+    .filter((p) => !p.failed && FREE_PLATFORMS.includes(p.platform) && p.capabilities.includes("search"))
+    .sort((a, b) => FREE_PLATFORMS.indexOf(a.platform) - FREE_PLATFORMS.indexOf(b.platform));
 }
 
 function trackKey(it: MusicItem): string {
@@ -94,8 +98,10 @@ async function collectFree(platforms: PluginMeta[], queries: string[], limit: nu
 }
 
 function pickRecPlatform(plugins: PluginMeta[]): string {
-  const capable = plugins.filter((p) => !p.failed && p.capabilities.includes("sheet"));
-  return pickPreferred(capable)?.platform ?? "";
+  const capable = plugins
+    .filter((p) => !p.failed && FREE_PLATFORMS.includes(p.platform) && p.capabilities.includes("sheet"))
+    .sort((a, b) => FREE_PLATFORMS.indexOf(a.platform) - FREE_PLATFORMS.indexOf(b.platform));
+  return capable[0]?.platform ?? "";
 }
 
 /** 免费听独立页：仅免费可播；分类 chip + 专区内搜索 + 免费精选歌单 + 免费单曲 Top20 */
@@ -410,7 +416,7 @@ export function FreeListenPage({ plugins, activeItemId, favoriteKeys, onPlay, on
                     key={`${String(pl.item.id ?? i)}-${i}`}
                     kind="sheet"
                     item={pl.item}
-                    onOpen={() => onOpenDetail({ kind: "playlist", platform: pl.platform, item: pl.item })}
+                    onOpen={() => onOpenDetail({ kind: "playlist", platform: pl.platform, item: pl.item, freeOnly: true })}
                   />
                 ))}
               </div>

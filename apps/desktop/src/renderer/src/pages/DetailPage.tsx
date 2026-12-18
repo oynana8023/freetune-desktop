@@ -43,6 +43,10 @@ function text(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+const isFreeTrack = (x: MusicItem): boolean => Boolean(x && x.payType !== 1);
+const FREE_PAGE_GOAL = 20;
+const FREE_MAX_PAGES = 4;
+
 /** L2 详情页：歌单 / 专辑 / 榜单 / 歌手（歌曲·专辑·写真），占满内容区，返回回到来处 */
 export function DetailPage({
   target,
@@ -58,6 +62,7 @@ export function DetailPage({
   onNeedLogin,
 }: Props) {
   const { kind, platform, item } = target;
+  const freeOnly = Boolean(target.freeOnly);
   const plugin = findPlugin(plugins, platform);
   const [songs, setSongs] = useState<MusicItem[]>([]);
   const [isEnd, setIsEnd] = useState(true);
@@ -110,8 +115,9 @@ export function DetailPage({
       }
       if (kind === "playlist") {
         const res = unwrap(await window.freetune.plugins.playlistInfo(platform, item, p));
+        const list: MusicItem[] = Array.isArray(res?.musicList) ? res.musicList : [];
         return {
-          songs: Array.isArray(res?.musicList) ? res.musicList : [],
+          songs: freeOnly ? list.filter(isFreeTrack) : list,
           data: [] as unknown[],
           meta: res?.playlistItem ?? {},
           isEnd: res?.isEnd !== false,
@@ -134,7 +140,7 @@ export function DetailPage({
         isEnd: res?.isEnd !== false,
       };
     },
-    [kind, platform, item, artistTab]
+    [kind, platform, item, artistTab, freeOnly]
   );
 
   useEffect(() => {
@@ -158,11 +164,23 @@ export function DetailPage({
           if (artistTab === "photos") setPhotos(res.data as Record<string, unknown>[]);
           else if (artistTab === "album") setAlbums(res.data as MusicItem[]);
           else setSongs(res.songs.length ? res.songs : (res.data as MusicItem[]));
+          setIsEnd(res.isEnd);
         } else {
-          setSongs(res.songs);
+          let list = res.songs;
+          let lastPage = 1;
+          let end = res.isEnd;
+          while (freeOnly && list.length < FREE_PAGE_GOAL && !end && lastPage < FREE_MAX_PAGES) {
+            lastPage += 1;
+            const next = await fetchPage(lastPage);
+            if (token !== seqRef.current) return;
+            list = [...list, ...next.songs];
+            end = next.isEnd;
+          }
+          setSongs(list);
           setMeta(res.meta);
+          setPage(lastPage);
+          setIsEnd(end);
         }
-        setIsEnd(res.isEnd);
       } catch (e) {
         if (token !== seqRef.current) return;
         setError(errMessage(e));
@@ -171,7 +189,7 @@ export function DetailPage({
         if (token === seqRef.current) setLoading(false);
       }
     })();
-  }, [fetchPage, kind, artistTab, reloadKey, authVersion]);
+  }, [fetchPage, kind, artistTab, reloadKey, authVersion, freeOnly]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || isEnd) return;
@@ -180,24 +198,36 @@ export function DetailPage({
     setMoreError(null);
     setMoreNeedLogin(false);
     try {
-      const next = page + 1;
-      const res = await fetchPage(next);
-      if (token !== seqRef.current) return;
+      const scope = freeOnly && kind !== "artist";
+      let nextPage = page + 1;
+      let added: MusicItem[] = [];
+      let data: unknown[] = [];
+      let end = false;
+      let fetched = 0;
+      do {
+        const res = await fetchPage(nextPage);
+        if (token !== seqRef.current) return;
+        added = [...added, ...res.songs];
+        data = res.data;
+        end = res.isEnd;
+        nextPage += 1;
+        fetched += 1;
+      } while (scope && added.length === 0 && !end && fetched < FREE_MAX_PAGES);
       if (kind === "artist" && artistTab === "album") {
         setAlbums((prev) => {
           const seen = new Set(prev.map((x) => x.id));
-          return [...prev, ...(res.data as MusicItem[]).filter((x) => !seen.has(x.id))];
+          return [...prev, ...(data as MusicItem[]).filter((x) => !seen.has(x.id))];
         });
       } else if (kind === "artist" && artistTab === "photos") {
-        setPhotos((prev) => [...prev, ...(res.data as Record<string, unknown>[])]);
+        setPhotos((prev) => [...prev, ...(data as Record<string, unknown>[])]);
       } else {
         setSongs((prev) => {
           const seen = new Set(prev.map((x) => x.id));
-          return [...prev, ...res.songs.filter((x) => !seen.has(x.id))];
+          return [...prev, ...added.filter((x) => !seen.has(x.id))];
         });
       }
-      setPage(next);
-      setIsEnd(res.isEnd || res.data.length === 0);
+      setPage(nextPage - 1);
+      setIsEnd(end);
     } catch (e) {
       if (token !== seqRef.current) return;
       setMoreError(errMessage(e) || "加载更多失败，请重试");
@@ -205,7 +235,7 @@ export function DetailPage({
     } finally {
       setLoadingMore(false);
     }
-  }, [loading, loadingMore, isEnd, page, fetchPage, kind, artistTab]);
+  }, [loading, loadingMore, isEnd, page, fetchPage, kind, artistTab, freeOnly]);
 
   const cover = artworkOf(item) || artworkOf(meta);
   const title = titleOf(item) || titleOf(meta);
@@ -263,7 +293,7 @@ export function DetailPage({
                 播放全部
               </button>
               <span className="detail-count num">
-                已加载 {songs.length} 首{isEnd ? "" : "，还有更多"}
+                已加载 {songs.length} 首{freeOnly ? "免费曲" : ""}{isEnd ? "" : "，还有更多"}
               </span>
             </div>
           )}
@@ -320,6 +350,8 @@ export function DetailPage({
               ? "这个歌手暂时没有可展示的专辑。"
               : kind === "artist" && artistTab === "photos"
                 ? "这个歌手暂时没有写真。"
+                : freeOnly
+                ? "这个歌单里暂时没有可免费播放的歌曲。"
                 : "这里暂时是空的。"}
           </p>
         </div>
