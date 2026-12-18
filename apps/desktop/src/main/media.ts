@@ -166,7 +166,7 @@ function handleLocal(req: Request): Response {
 async function handleAudio(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const remote = url.searchParams.get("u") ?? "";
-  if (!/^https:\/\//i.test(remote)) return new Response("bad url", { status: 400 });
+  if (!/^https?:\/\//i.test(remote)) return new Response("bad url", { status: 400 });
   const dir = audioDir();
   const ext = safeExt(remote) || ".bin";
   const key = sha1(remote);

@@ -3,6 +3,7 @@ import { Maximize, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import type { MvItem } from "../../../shared/types";
 import { ApiError, errMessage, unwrap } from "../api";
 import { fmtTime } from "../format";
+import { cacheAudioUrl } from "../media";
 import type { MvRequest } from "../normalize";
 import type { SourceOption } from "../capSource";
 import { SourceSwitch } from "./SourceSwitch";
@@ -85,7 +86,7 @@ export function MvTheater({
         const v = unwrap(await window.freetune.plugins.videoUrl(request.platform, target, quality === "low" ? "low" : "high"));
         if (cancelled) return;
         if (!v?.url) throw new ApiError("NOT_FOUND", "没有拿到 MV 的播放地址");
-        setSrc(v.url);
+        setSrc(cacheAudioUrl(v.url));
         setStep("ready");
       } catch (e) {
         if (cancelled) return;

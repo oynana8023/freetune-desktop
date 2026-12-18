@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.4.14 · 「播放修复：http 音源走本地缓存代理」
+
+### 修复
+
+- **酷狗概念版 http 音源无法播放**：登录态修复后酷狗取流返回 `http://fs.youthandroid2.kugou.com/...`（该 CDN 不支持 https），渲染层 `cacheAudioUrl` 与主进程 `ft-media` 音频代理此前只接受 `https://`，http 链接直连被 CSP `media-src` 拒绝并报 `Failed to load because no supported source was found`。现音频代理同时接受 http/https，酷狗概念版免费曲与签到后会员曲均可经本地缓存代理正常播放。
+
+- **酷狗概念版 MV 证书错误**：酷狗 MV CDN（`fsmvpc.tx.kugou.com` 等）仅支持 http，`kg-lite` 插件 1.10.2 改为保留原始地址，MV 剧场经本地 `ft-media` 代理播放。
+
+### 测试
+
+- 新增 `test/media-url.test.mjs`：断言 http/https 远端音频都转为 `ft-media://audio` 缓存协议，本地路径原样返回。
+
 ## 0.4.13 · 「体验收尾：无障碍、插件中心与本地封面」
 
 ### 优化
